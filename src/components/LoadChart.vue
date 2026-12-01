@@ -186,6 +186,9 @@ function nodeToStatusRecord(node: NonNullable<typeof nodeInfo.value>): StatusRec
   }
 }
 
+// 实时模式下限制图表追点间隔，避免高频 WSS 每秒触发 6 张图整表重绘与 Tooltip 抖动
+const REALTIME_CHART_APPEND_INTERVAL_MS = 5_000
+
 function appendRealtimeStatus(node: NonNullable<typeof nodeInfo.value>): void {
   if (!isRealtime.value || !node.time)
     return
@@ -193,7 +196,7 @@ function appendRealtimeStatus(node: NonNullable<typeof nodeInfo.value>): void {
   const next = nodeToStatusRecord(node)
   const nextTime = Date.parse(next.time)
   const lastTime = Date.parse(remoteData.value.at(-1)?.time ?? '')
-  if (!Number.isFinite(nextTime) || (Number.isFinite(lastTime) && nextTime <= lastTime))
+  if (!Number.isFinite(nextTime) || (Number.isFinite(lastTime) && nextTime - lastTime < REALTIME_CHART_APPEND_INTERVAL_MS))
     return
 
   remoteData.value = trimToSelectedWindow([...remoteData.value, next])
@@ -280,35 +283,46 @@ const chartData = computed<TimedRecordFormat[]>(() => {
 
 const latestStatus = computed(() => {
   const data = remoteData.value
-  if (!data.length)
+  const lastRecord = data.at(-1) ?? null
+  if (!lastRecord)
     return null
-  return data.at(-1) ?? null
+  // 1H 实时视图下，头部读数直接使用最新节点状态（不触发图表每秒重绘）
+  const liveNode = isRealtime.value ? nodeInfo.value : undefined
+  if (liveNode?.time) {
+    const liveMs = Date.parse(liveNode.time)
+    const lastMs = Date.parse(lastRecord.time)
+    if (Number.isFinite(liveMs) && (!Number.isFinite(lastMs) || liveMs >= lastMs))
+      return nodeToStatusRecord(liveNode)
+  }
+  return lastRecord
 })
 const swapTotal = computed(() => latestStatus.value?.swap_total ?? nodeInfo.value?.swap_total)
+const hasSwapTotal = computed(() => swapTotal.value != null && swapTotal.value > 0)
+const hasSwapSeries = computed(() => hasSwapTotal.value || chartData.value.some(r => (r.swap ?? 0) > 0))
 const latestFormatted = computed(() => ({
   ram: latestStatus.value?.ram != null
-    ? formatBytesSplit(latestStatus.value.ram)
+    ? formatBytesSplit(latestStatus.value.ram, appStore.byteDecimals)
     : null,
   memTotal: (nodeInfo.value?.mem_total || latestStatus.value?.ram_total)
-    ? formatBytesSplit(nodeInfo.value?.mem_total || latestStatus.value?.ram_total || 0)
+    ? formatBytesSplit(nodeInfo.value?.mem_total || latestStatus.value?.ram_total || 0, appStore.byteDecimals)
     : null,
   swap: latestStatus.value?.swap != null
-    ? formatBytesSplit(latestStatus.value.swap)
+    ? formatBytesSplit(latestStatus.value.swap, appStore.byteDecimals)
     : null,
   swapTotal: swapTotal.value != null
-    ? formatBytesSplit(swapTotal.value)
+    ? formatBytesSplit(swapTotal.value, appStore.byteDecimals)
     : null,
   disk: latestStatus.value?.disk != null
-    ? formatBytesSplit(latestStatus.value.disk)
+    ? formatBytesSplit(latestStatus.value.disk, appStore.byteDecimals)
     : null,
   diskTotal: (nodeInfo.value?.disk_total || latestStatus.value?.disk_total)
-    ? formatBytesSplit(nodeInfo.value?.disk_total || latestStatus.value?.disk_total || 0)
+    ? formatBytesSplit(nodeInfo.value?.disk_total || latestStatus.value?.disk_total || 0, appStore.byteDecimals)
     : null,
   netOut: latestStatus.value?.net_out != null
-    ? formatBytesSplit(latestStatus.value.net_out)
+    ? formatBytesSplit(latestStatus.value.net_out, appStore.byteDecimals)
     : null,
   netIn: latestStatus.value?.net_in != null
-    ? formatBytesSplit(latestStatus.value.net_in)
+    ? formatBytesSplit(latestStatus.value.net_in, appStore.byteDecimals)
     : null,
 }))
 
@@ -559,15 +573,19 @@ const memoryChartOption = computed(() => ({
         },
       },
     },
-    {
-      name: 'Swap',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.swap]),
+    ...(hasSwapSeries.value
+      ? [
+          {
+            name: 'Swap',
+            type: 'line',
+            data: chartData.value.map(r => [r.timeMs, r.swap]),
 
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.secondary, cap: 'round' as const },
-    },
+            showSymbol: showSinglePointSymbol.value,
+            connectNulls: false,
+            lineStyle: { width: 1.5, color: chartColors.secondary, cap: 'round' as const },
+          },
+        ]
+      : []),
   ],
 }))
 
@@ -902,7 +920,7 @@ onBeforeUnmount(() => fetchRequestId++)
       <TabsList :class="pickSurfaceClass('h-8 bg-background/60 pointer-events-auto rounded-md', 'h-8 bg-background/50 backdrop-blur-xl pointer-events-auto rounded-md')">
         <TabsTrigger
           v-for="view in availableViews" :key="view.label" :value="view.label"
-          class="h-6.5 text-xs border-none data-[state=active]:text-emerald-600 shadow-none rounded-sm"
+          class="h-6.5 text-xs border-none data-[state=active]:text-emerald-600 dark:data-[state=active]:text-emerald-400 shadow-none rounded-sm"
         >
           {{ view.label }}
         </TabsTrigger>
@@ -911,7 +929,7 @@ onBeforeUnmount(() => fetchRequestId++)
 
     <!-- 内容区域 -->
     <Spinner :show="loading">
-      <div v-if="error" class="text-red-500 py-8 text-center">
+      <div v-if="error" class="text-red-500 dark:text-red-400 py-8 text-center">
         {{ error }}
       </div>
       <div v-if="!error && remoteData.length === 0 && !loading" class="py-8">
@@ -923,8 +941,9 @@ onBeforeUnmount(() => fetchRequestId++)
         <!-- CPU 卡片 -->
         <CardX
           size="small"
-          class="border-none transition-all rounded-md"
+          class="h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+          content-class="mt-auto"
         >
           <template #header>
             <div class="flex items-center justify-between">
@@ -944,8 +963,9 @@ onBeforeUnmount(() => fetchRequestId++)
         <!-- 内存卡片 -->
         <CardX
           size="small"
-          class="border-none transition-all rounded-md"
+          class="h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+          content-class="mt-auto"
         >
           <template #header>
             <div class="flex items-center justify-between">
@@ -964,7 +984,7 @@ onBeforeUnmount(() => fetchRequestId++)
                 <span v-else>-</span>
               </div>
             </div>
-            <div class="mt-1 flex items-center justify-between text-xs">
+            <div v-if="hasSwapTotal" class="mt-1 flex items-center justify-between text-xs">
               <span class="text-muted-foreground">Swap</span>
               <div class="flex gap-1 items-baseline tabular-nums">
                 <template v-if="latestFormatted.swap">
@@ -982,15 +1002,16 @@ onBeforeUnmount(() => fetchRequestId++)
             </div>
           </template>
           <div class="h-48">
-            <VChart :option="memoryChartOption" autoresize />
+            <VChart :option="memoryChartOption" :update-options="{ replaceMerge: ['series'] }" autoresize />
           </div>
         </CardX>
 
         <!-- 磁盘卡片 -->
         <CardX
           size="small"
-          class="border-none transition-all rounded-md"
+          class="h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+          content-class="mt-auto"
         >
           <template #header>
             <div class="flex items-center justify-between">
@@ -1018,28 +1039,19 @@ onBeforeUnmount(() => fetchRequestId++)
         <!-- 网络卡片 -->
         <CardX
           size="small"
-          class="border-none transition-all rounded-md"
+          class="h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+          content-class="mt-auto"
         >
           <template #header>
             <div class="flex items-center justify-between">
               <span class="text-base font-bold">网络</span>
               <div class="text-xs flex gap-2 items-baseline tabular-nums">
-                <span class="flex flex-row items-center justify-center gap-0.5">
-                  <Icon icon="tabler:chevron-up" width="12" height="12" />
-                  <template v-if="latestFormatted.netOut">
-                    {{ latestFormatted.netOut.value }}
-                    {{ latestFormatted.netOut.unit }}/s
-                  </template>
-                  <template v-else>-</template>
+                <span>
+                  <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" /><template v-if="latestFormatted.netOut">{{ latestFormatted.netOut.value }} {{ latestFormatted.netOut.unit }}/s</template><template v-else>-</template>
                 </span>
-                <span class="flex flex-row items-center justify-center gap-0.5">
-                  <Icon icon="tabler:chevron-down" width="12" height="12" />
-                  <template v-if="latestFormatted.netIn">
-                    {{ latestFormatted.netIn.value }}
-                    {{ latestFormatted.netIn.unit }}/s
-                  </template>
-                  <template v-else>-</template>
+                <span>
+                  <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" /><template v-if="latestFormatted.netIn">{{ latestFormatted.netIn.value }} {{ latestFormatted.netIn.unit }}/s</template><template v-else>-</template>
                 </span>
               </div>
             </div>
@@ -1052,8 +1064,9 @@ onBeforeUnmount(() => fetchRequestId++)
         <!-- 连接数卡片 -->
         <CardX
           size="small"
-          class="border-none transition-all rounded-md"
+          class="h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+          content-class="mt-auto"
         >
           <template #header>
             <div class="flex items-center justify-between">
@@ -1073,8 +1086,9 @@ onBeforeUnmount(() => fetchRequestId++)
         <!-- 进程卡片 -->
         <CardX
           size="small"
-          class="border-none transition-all rounded-md"
+          class="h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+          content-class="mt-auto"
         >
           <template #header>
             <div class="flex items-center justify-between">

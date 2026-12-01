@@ -254,7 +254,7 @@ onBeforeUnmount(removeDocumentListeners)
         :class="cn(
           'pointer-events-none rounded bg-foreground/80 p-1 text-[10px] leading-none text-background shadow-lg',
           placement === 'cursor'
-            ? 'fixed z-50 w-max whitespace-nowrap'
+            ? 'fixed z-[60] w-max whitespace-nowrap'
             : ['absolute z-20 whitespace-normal break-words', placementClass[placement]],
           props.contentClass,
         )"

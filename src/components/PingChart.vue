@@ -194,6 +194,7 @@ const mergedData = computed(() => {
       ? rec.value
       : null
     group[`timeout_${rec.task_id}`] = rec.value < 0
+    group[`loss_${rec.task_id}`] = rec.loss
   }
 
   return Array.from(grouped.values()).sort(
@@ -317,9 +318,9 @@ const latestValues = computed(() => {
       p99_p50_ratio: p50 && p99
         ? p99 / p50
         : undefined,
-      interval: sampleIntervalSeconds(latencyRecords) ?? finiteMetric(task.interval),
+      interval: sampleIntervalSeconds(taskRecords) ?? finiteMetric(task.interval),
       loss: average(lossValues) ?? finiteMetric(task.loss),
-      total: latencyRecords.length || undefined,
+      total: taskRecords.length || undefined,
       color: taskColors.value.get(task.id)!,
     }
   })
@@ -431,20 +432,50 @@ const pingChartOption = computed(() => {
     maxTs = record.timeMs
   }
 
-  // 构建 series，确保颜色与卡片一致
+  const longHistoryPoints = appStore.publicSettings?.long_history_points || 120
+  const expectedStepMs = hours <= 1
+    ? 60_000
+    : (hours * 3_600_000) / longHistoryPoints
+  const gapThresholdMs = Math.max(expectedStepMs * 2.5, 5 * 60_000)
+  const xMin = minTs !== undefined && maxTs !== undefined && minTs === maxTs
+    ? minTs - 60_000
+    : minTs
+  const xMax = minTs !== undefined && maxTs !== undefined && minTs === maxTs
+    ? maxTs + 60_000
+    : maxTs
+
+  // 构建 series，确保颜色与卡片一致；在离线断档中点插入 null 避免跨断档连线
   const series = taskList.map((task) => {
     const color = taskColors.value.get(task.id) ?? chartColors[0]!
     const lossMarkerTimes = packetLossMarkers.value.get(task.id) || []
+    const rawPoints = data.filter(d => Object.hasOwn(d, `timeout_${task.id}`))
+      .map(d => [d.time as number, (d[task.id] as number | null) ?? null] as [number, number | null])
+    const seriesData: Array<[number, number | null]> = []
+    let validPointCount = 0
+    for (let i = 0; i < rawPoints.length; i++) {
+      const point = rawPoints[i]!
+      if (i > 0) {
+        const prev = rawPoints[i - 1]!
+        if (point[0] - prev[0] > gapThresholdMs) {
+          seriesData.push([
+            Math.floor((prev[0] + point[0]) / 2),
+            null,
+          ])
+        }
+      }
+      if (point[1] !== null && Number.isFinite(point[1]))
+        validPointCount++
+      seriesData.push(point)
+    }
     return {
       id: String(task.id),
       name: String(task.id),
       type: 'line' as const,
-      data: data.filter(d => Object.hasOwn(d, `timeout_${task.id}`))
-        .map(d => [d.time as number, d[task.id] as number | null ?? null]),
+      data: seriesData,
       smooth: showDelay.value
         ? (cutPeak.value ? 0.6 : 0.1)
         : 0,
-      showSymbol: false,
+      showSymbol: validPointCount === 1,
       connectNulls: false,
       lineStyle: {
         width: showDelay.value ? 1.5 : 0,
@@ -494,31 +525,41 @@ const pingChartOption = computed(() => {
           return ''
         const time = firstParam.value[0]
         const paramByTaskId = new Map(p.map(item => [item.seriesId, item]))
-        const timeStr = formatChartTooltipTime(time, hours)
-        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-        html += '<div style="display:flex;flex-direction:column;gap:4px">'
 
         // 按延迟从高到低显示，与曲线上下位置一致，仅包含图例中可见的线路
         const sortedParams = taskList.filter(task => paramByTaskId.has(String(task.id))).map((task) => {
           const item = paramByTaskId.get(String(task.id))!
           const itemRow = rowsByTime.get(item.value[0])
           const value = itemRow ? (itemRow[task.id] as number | null) : item.value[1]
+          const rawLoss = itemRow?.[`loss_${task.id}`]
+          const loss = typeof rawLoss === 'number' && Number.isFinite(rawLoss)
+            ? rawLoss
+            : undefined
           return {
             taskId: task.id,
             seriesName: task.name,
             value,
+            loss,
             timedOut: itemRow?.[`timeout_${task.id}`] === true,
           }
-        }).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+        }).filter(item => item.timedOut || (item.value !== null && item.value !== undefined)).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+
+        if (!sortedParams.length)
+          return ''
+
+        const timeStr = formatChartTooltipTime(time, hours)
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
 
         for (const item of sortedParams) {
-          if (item.timedOut || (item.value !== null && item.value !== undefined)) {
-            const color = colorMap.get(item.taskId) || chartColors[0]!
-            const valueText = item.timedOut
-              ? '超时'
-              : `${Math.round(item.value!)} ms`
-            html += renderTooltipRow(color, item.seriesName, valueText, true)
-          }
+          const color = colorMap.get(item.taskId) || chartColors[0]!
+          const lossSuffix = item.loss !== undefined && item.loss > 0
+            ? ` (${Number(item.loss.toFixed(1))}% 丢包)`
+            : ''
+          const valueText = item.timedOut
+            ? '超时'
+            : `${Math.round(item.value!)} ms${lossSuffix}`
+          html += renderTooltipRow(color, item.seriesName, valueText, true)
         }
         html += '</div>'
         return html
@@ -543,8 +584,8 @@ const pingChartOption = computed(() => {
     grid: chartMargin,
     xAxis: {
       type: 'time',
-      min: minTs,
-      max: maxTs,
+      min: xMin,
+      max: xMax,
       axisLabel: {
         formatter: (value: number) => formatTime(value, showDateInAxis.value),
         fontSize: 11,
@@ -618,7 +659,7 @@ onBeforeUnmount(() => fetchRequestId++)
         <TabsList :class="pickSurfaceClass('w-max h-8 bg-background/60 rounded-md', 'w-max h-8 bg-background/50 backdrop-blur-xl rounded-md')">
           <TabsTrigger
             v-for="view in availableViews" :key="view.label" :value="view.label"
-            class="h-6.5 flex-none shrink-0 text-xs border-none data-[state=active]:text-emerald-600 shadow-none rounded-sm"
+            class="h-6.5 flex-none shrink-0 text-xs border-none data-[state=active]:text-emerald-600 dark:data-[state=active]:text-emerald-400 shadow-none rounded-sm"
           >
             {{ view.label }}
           </TabsTrigger>
@@ -628,14 +669,14 @@ onBeforeUnmount(() => fetchRequestId++)
       <div class="flex gap-2 items-center">
         <Button
           variant="ghost" size="xs" class="h-7 rounded-sm border-none bg-background/60 hover:bg-background"
-          :class="[tasks.length > 0 && selectedTasks.length === tasks.length && 'bg-background !text-emerald-600']"
+          :class="[tasks.length > 0 && selectedTasks.length === tasks.length && 'bg-background !text-emerald-600 dark:!text-emerald-400']"
           @click="showAllTasks"
         >
           全选
         </Button>
         <Button
           variant="ghost" size="xs" class="h-7 rounded-sm border-none bg-background/60 hover:bg-background"
-          :class="[tasks.length > 0 && !selectedTasks.length && 'bg-background !text-emerald-600']"
+          :class="[tasks.length > 0 && !selectedTasks.length && 'bg-background !text-emerald-600 dark:!text-emerald-400']"
           @click="hideAllTasks"
         >
           全不选
@@ -645,7 +686,7 @@ onBeforeUnmount(() => fetchRequestId++)
 
     <!-- 内容区域 -->
     <Spinner :show="loading" class="flex flex-col gap-4">
-      <div v-if="error" class="text-red-500 py-8 text-center">
+      <div v-if="error" class="text-red-500 dark:text-red-400 py-8 text-center">
         {{ error }}
       </div>
       <div v-if="!error && tasks.length === 0 && !loading" class="py-8">
@@ -677,50 +718,50 @@ onBeforeUnmount(() => fetchRequestId++)
                   {{ task.name }}
                 </button>
                 <div class="flex-1" />
-                <DataTooltip placement="left" content-class="!rounded p-3 w-60 backdrop-blur">
+                <DataTooltip placement="cursor" content-class="!rounded p-3 w-60 max-w-[calc(100vw-1rem)] whitespace-normal backdrop-blur">
                   <Button variant="ghost" size="icon-xs" class="text-slate-500" :aria-label="`${task.name}线路统计`" @click.stop>
                     <Icon icon="carbon:information" :width="14" :height="14" />
                   </Button>
                   <template #content>
                     <div class="text-xs gap-x-4 gap-y-1.5 grid grid-cols-4 tabular-nums">
                       <template v-if="task.min !== undefined">
-                        <span class="text-muted-foreground">最小</span>
+                        <span class="text-background/70">最小</span>
                         <span class="font-medium">{{ Math.round(task.min) }} ms</span>
                       </template>
                       <template v-if="task.max !== undefined">
-                        <span class="text-muted-foreground">最大</span>
+                        <span class="text-background/70">最大</span>
                         <span class="font-medium">{{ Math.round(task.max) }} ms</span>
                       </template>
                       <template v-if="task.avg !== undefined">
-                        <span class="text-muted-foreground">平均</span>
+                        <span class="text-background/70">平均</span>
                         <span class="font-medium">{{ Math.round(task.avg) }} ms</span>
                       </template>
                       <template v-if="task.latest !== undefined || task.timedOut">
-                        <span class="text-muted-foreground">最新</span>
+                        <span class="text-background/70">最新</span>
                         <span class="font-medium">{{ task.timedOut ? '超时' : `${Math.round(task.latest!)} ms` }}</span>
                       </template>
                       <template v-if="task.loss !== undefined">
-                        <span class="text-muted-foreground">丢包</span>
+                        <span class="text-background/70">丢包</span>
                         <span class="font-medium">{{ task.loss.toFixed(2) }}%</span>
                       </template>
                       <template v-if="task.p50 !== undefined">
-                        <span class="text-muted-foreground">P50</span>
+                        <span class="text-background/70">P50</span>
                         <span class="font-medium">{{ Math.round(task.p50) }} ms</span>
                       </template>
                       <template v-if="task.p99 !== undefined">
-                        <span class="text-muted-foreground">P99</span>
+                        <span class="text-background/70">P99</span>
                         <span class="font-medium">{{ Math.round(task.p99) }} ms</span>
                       </template>
                       <template v-if="task.p99_p50_ratio !== undefined">
-                        <span class="text-muted-foreground">波动率</span>
+                        <span class="text-background/70">波动率</span>
                         <span class="font-medium">{{ task.p99_p50_ratio.toFixed(2) }}</span>
                       </template>
                       <template v-if="task.interval !== undefined">
-                        <span class="text-muted-foreground">间隔</span>
+                        <span class="text-background/70">间隔</span>
                         <span class="font-medium">{{ task.interval }}s</span>
                       </template>
                       <template v-if="task.total !== undefined">
-                        <span class="text-muted-foreground">总数</span>
+                        <span class="text-background/70">总数</span>
                         <span class="font-medium">{{ task.total }}</span>
                       </template>
                     </div>
@@ -730,7 +771,7 @@ onBeforeUnmount(() => fetchRequestId++)
               <div class="text-xs mt-1 flex gap-1.5 items-center text-muted-foreground tabular-nums">
                 <DataTooltip
                   v-if="task.timedOut" as="span" placement="cursor" touch-behavior="passthrough" content="最新探测"
-                  class="text-rose-500 rounded-sm"
+                  class="text-rose-600 dark:text-rose-400 rounded-sm"
                 >
                   <span class="sr-only">最新探测 </span>超时 ·
                 </DataTooltip>
@@ -768,7 +809,7 @@ onBeforeUnmount(() => fetchRequestId++)
           <Button
             variant="ghost" size="xs" class="h-7 rounded-sm border-none bg-background/60 hover:bg-background"
             :aria-pressed="showDelay"
-            :class="[showDelay && 'bg-background !text-emerald-600']" @click="showDelay = !showDelay"
+            :class="[showDelay && 'bg-background !text-emerald-600 dark:!text-emerald-400']" @click="showDelay = !showDelay"
           >
             延迟
           </Button>
@@ -776,7 +817,7 @@ onBeforeUnmount(() => fetchRequestId++)
           <Button
             variant="ghost" size="xs" class="h-7 rounded-sm border-none bg-background/60 hover:bg-background"
             :aria-pressed="showLoss"
-            :class="[showLoss && 'bg-background !text-emerald-600']" @click="showLoss = !showLoss"
+            :class="[showLoss && 'bg-background !text-emerald-600 dark:!text-emerald-400']" @click="showLoss = !showLoss"
           >
             丢包
           </Button>
@@ -785,13 +826,13 @@ onBeforeUnmount(() => fetchRequestId++)
             <Button
               variant="ghost" size="xs" class="h-7 rounded-sm border-none bg-background/60 hover:bg-background"
               :aria-pressed="cutPeak"
-              :class="[cutPeak && 'bg-background !text-emerald-600']" @click="cutPeak = !cutPeak"
+              :class="[cutPeak && 'bg-background !text-emerald-600 dark:!text-emerald-400']" @click="cutPeak = !cutPeak"
             >
               平滑峰值
             </Button>
             <DataTooltip
               content="使用 EWMA 算法平滑数据并过滤突变值"
-              placement="top"
+              placement="cursor"
               :content-class="pickSurfaceClass('whitespace-nowrap text-[11px]', 'whitespace-nowrap text-[11px] backdrop-blur-xl')"
             >
               <Button variant="ghost" size="icon-xs" class="text-slate-500" aria-label="平滑峰值说明">
