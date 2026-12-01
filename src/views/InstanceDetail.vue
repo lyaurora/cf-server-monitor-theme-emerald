@@ -7,13 +7,14 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CardX } from '@/components/ui/card-x'
 import { Empty } from '@/components/ui/empty'
+import { Spinner } from '@/components/ui/spinner'
 import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
 import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
 import { getApiAssetUrl } from '@/utils/api'
 import * as financeHelper from '@/utils/financeHelper'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatDateTime, formatUptimeWithFormat } from '@/utils/helper'
-import { getTrafficUsed, getTrafficUsedPercentage, hasRegion, showTrafficProgress } from '@/utils/nodeHelper'
+import { getTrafficLevel, getTrafficUsed, getTrafficUsedPercentage, hasRegion, showTrafficProgress } from '@/utils/nodeHelper'
 import { getOSImage, getOSName } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { formatPrice, getBillingCycleText, getExpireText, getExpireTextClass } from '@/utils/tagHelper'
@@ -69,7 +70,7 @@ const formatUptime = (seconds: number) => formatUptimeWithFormat(seconds, 'minut
 const data = computed(() => nodesStore.nodesByUuid.get(String(route.params.id ?? '')))
 const emptyStateDescription = computed(() => {
   if (nodesStore.pageError === 'network')
-    return '加载节点失败，正在尝试重连…'
+    return '加载节点失败，请检查网络后重试'
   if (nodesStore.pageError === 'upgrade')
     return '后端数据库需要升级，请登录管理后台执行升级'
   if (nodesStore.pageError === 'forbidden')
@@ -97,7 +98,7 @@ interface MetricCard {
 }
 
 const EXPIRES_IN_SUFFIX_REGEX = /^(\d+)\s*(天|days?)$/i
-const CURRENCY_SUFFIX_REGEX = /^(\S.*\S)\s+([A-Z]{3})$/
+const CURRENCY_SUFFIX_REGEX = /^(\S.*\S)\s+([A-Z]{3}(?:\s*\/\s*\S.*)?)$/
 
 function formatFinanceMetricValue(amountCNY: number, currency: CurrencyCode): string {
   const targetRate = exchangeRates.value[currency] || 1
@@ -106,6 +107,14 @@ function formatFinanceMetricValue(amountCNY: number, currency: CurrencyCode): st
 }
 
 function splitMetricValue(value: string): { value: string, unit?: string } {
+  const currencyMatch = value.match(CURRENCY_SUFFIX_REGEX)
+  if (currencyMatch) {
+    return {
+      value: currencyMatch[1] ?? value,
+      unit: currencyMatch[2] ?? undefined,
+    }
+  }
+
   const cycleIndex = value.indexOf(' / ')
   if (cycleIndex > -1) {
     return {
@@ -119,14 +128,6 @@ function splitMetricValue(value: string): { value: string, unit?: string } {
     return {
       value: expiresInMatch[1] ?? value,
       unit: expiresInMatch[2] ?? undefined,
-    }
-  }
-
-  const currencyMatch = value.match(CURRENCY_SUFFIX_REGEX)
-  if (currencyMatch) {
-    return {
-      value: currencyMatch[1] ?? value,
-      unit: currencyMatch[2] ?? undefined,
     }
   }
 
@@ -169,7 +170,10 @@ const monthlyAverageCostText = computed(() => {
   }
 
   const monthlyAverageCost = financeHelper.calculateMonthlyAverageCostCNY(data.value, exchangeRates.value)
-  return `${formatFinanceMetricValue(monthlyAverageCost, financeBaseCurrency.value)} / 月`
+  const monthSuffix = appStore.lang === 'zh-CN'
+    ? '/ 月'
+    : '/ Month'
+  return `${formatFinanceMetricValue(monthlyAverageCost, financeBaseCurrency.value)} ${monthSuffix}`
 })
 
 const remainingTimeText = computed(() => {
@@ -330,12 +334,25 @@ const trafficUsageText = computed(() => {
 const trafficProgressStyle = computed(() => ({
   width: `${trafficUsedPercentage.value}%`,
 }))
+const trafficProgressBgClass = computed(() => {
+  const level = getTrafficLevel(trafficUsedPercentage.value)
+  if (level === 'error')
+    return 'bg-destructive/15'
+  if (level === 'warning')
+    return 'bg-warning/15'
+  return 'bg-success/15'
+})
 </script>
 
 <template>
   <div class="instance-detail space-y-4">
     <div v-if="!data && nodesStore.pageLoading" class="p-4" role="status">
-      正在加载节点…
+      <CardX
+        class="border-none transition-all rounded-md"
+        :class="pickSurfaceClass('bg-background/60', 'bg-background/60 backdrop-blur-xs')"
+      >
+        <Spinner :show="true" description="正在加载节点…" class="min-h-48" content-class="!bg-transparent" />
+      </CardX>
     </div>
     <div v-else-if="!data" class="p-4">
       <CardX
@@ -358,21 +375,26 @@ const trafficProgressStyle = computed(() => ({
     </div>
 
     <template v-else-if="data">
-      <div class="px-4 flex gap-4 items-center">
-        <Button aria-label="返回首页" variant="ghost" size="icon-sm" class="bg-background/50 hover:bg-background" @click="router.push('/')">
-          <Icon icon="tabler:arrow-left" :width="16" :height="16" />
-        </Button>
-        <div class="text-lg font-bold flex gap-2 items-center">
-          <img
-            v-if="hasRegion(data.region)"
-            :src="getApiAssetUrl(`flags/${getRegionCode(data.region).toLowerCase()}.svg`)" :alt="getRegionDisplayName(data.region)"
-            class="size-6 rounded-sm drop-shadow-[0_0_2px_rgba(0,0,0,0.1)]"
-          >
-          <span>{{ data.name }}</span>
+      <div class="px-4">
+        <div
+          class="flex min-w-0 items-center gap-3 rounded-md"
+          :class="pickSurfaceClass('', 'bg-background/50 px-2.5 py-1.5 backdrop-blur-xs')"
+        >
+          <Button aria-label="返回首页" variant="ghost" size="icon-sm" class="shrink-0 bg-background/50 hover:bg-background" @click="router.push('/')">
+            <Icon icon="tabler:arrow-left" :width="16" :height="16" />
+          </Button>
+          <div class="flex min-w-0 flex-1 items-center gap-2 text-lg font-bold">
+            <img
+              v-if="hasRegion(data.region)"
+              :src="getApiAssetUrl(`flags/${getRegionCode(data.region).toLowerCase()}.svg`)" :alt="getRegionDisplayName(data.region)"
+              class="size-6 shrink-0 rounded-sm drop-shadow-[0_0_2px_rgba(0,0,0,0.1)]"
+            >
+            <span class="truncate">{{ data.name }}</span>
+          </div>
+          <Badge :variant="data.online ? 'default' : 'destructive'" class="shrink-0 text-xs !rounded">
+            {{ data.online ? '在线' : '离线' }}
+          </Badge>
         </div>
-        <Badge :variant="data.online ? 'default' : 'destructive'" class="text-xs !rounded">
-          {{ data.online ? '在线' : '离线' }}
-        </Badge>
       </div>
 
       <div v-if="metricCards.length" class="px-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -392,7 +414,7 @@ const trafficProgressStyle = computed(() => ({
             </div>
             <div class="min-w-0 space-y-1">
               <div
-                class="flex min-w-0 items-baseline gap-1 truncate font-semibold leading-none"
+                class="flex min-w-0 items-baseline gap-1 truncate font-semibold leading-none tabular-nums"
                 :class="item.valueClass"
               >
                 <span class="truncate text-base sm:text-2xl">{{ item.value }}</span>
@@ -411,10 +433,10 @@ const trafficProgressStyle = computed(() => ({
           class="group h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
         >
-          <div class="gap-3 grid grid-cols-3">
+          <div class="gap-3 grid grid-cols-1 sm:grid-cols-3">
             <div
               v-for="(item, index) in hardwareInfo" :key="item.label"
-              class="min-w-0 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2" :class="!index && 'col-span-3'"
+              class="min-w-0 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2" :class="!index && 'sm:col-span-3'"
             >
               <div class="flex gap-1 items-center text-muted-foreground">
                 <Icon v-if="item.icon" :icon="item.icon" :width="14" :height="14" />
@@ -457,10 +479,10 @@ const trafficProgressStyle = computed(() => ({
           class="group h-full border-none transition-all rounded-md"
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
         >
-          <div class="gap-3 grid grid-cols-3">
+          <div class="gap-3 grid grid-cols-1 sm:grid-cols-3">
             <div
               v-for="item in storageInfo" :key="item.label"
-              class="min-w-0 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2"
+              class="min-w-0 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2 tabular-nums"
             >
               <div class="flex gap-1 items-center text-muted-foreground">
                 <Icon v-if="item.icon" :icon="item.icon" :width="14" :height="14" />
@@ -477,37 +499,40 @@ const trafficProgressStyle = computed(() => ({
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
           content-class="pt-0"
         >
-          <div class="gap-3 grid" :class="data.showTraffic !== false ? 'grid-cols-2' : 'grid-cols-1'">
+          <div class="gap-3 grid" :class="data.showTraffic !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'">
             <div v-if="data.showTraffic !== false" class="relative min-w-0 overflow-hidden rounded-sm bg-slate-500/5 p-2">
               <div
                 v-if="hasTrafficLimit"
-                class="absolute inset-y-0 left-0 rounded-sm bg-primary/10 pointer-events-none transition-[width] duration-300 ease-out"
+                class="absolute inset-y-0 left-0 rounded-sm pointer-events-none transition-[width] duration-300 ease-out"
+                :class="trafficProgressBgClass"
                 :style="trafficProgressStyle"
               />
-              <div class="relative flex flex-col gap-1.5">
-                <div class="flex gap-1 items-center text-muted-foreground">
-                  <Icon icon="icon-park-outline:transfer-data" :width="14" :height="14" />
-                  <span class="text-xs sm:text-sm">总流量</span>
-                  <div class="flex-1" />
-                  <span class="hidden sm:block text-[11px] font-medium text-foreground/70">{{
-                    formatBytes(data?.net_monthly_up ?? 0) }} / {{ formatBytes(data?.net_monthly_down ?? 0) }}</span>
+              <div class="relative flex flex-col gap-1.5 tabular-nums">
+                <div class="flex flex-wrap items-center justify-between gap-1 text-muted-foreground">
+                  <div class="flex items-center gap-1">
+                    <Icon icon="icon-park-outline:transfer-data" :width="14" :height="14" />
+                    <span class="text-xs sm:text-sm">月度流量</span>
+                  </div>
+                  <span class="text-[11px] font-medium text-foreground/70">↑ {{
+                    formatBytes(data?.net_monthly_up ?? 0) }} / ↓ {{ formatBytes(data?.net_monthly_down ?? 0) }}</span>
                 </div>
                 <span class="text-xs sm:text-sm break-all">
                   {{ trafficUsageText }}
                 </span>
               </div>
             </div>
-            <div class="min-w-0 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2">
+            <div class="min-w-0 flex flex-col gap-1 rounded-sm bg-slate-500/5 p-2 tabular-nums">
               <div class="flex gap-1 items-center text-muted-foreground">
                 <Icon icon="icon-park-outline:dashboard-one" :width="14" :height="14" />
                 <span class="text-xs sm:text-sm">网络速率</span>
               </div>
-              <span class="text-xs sm:text-sm break-all flex flex-row flex-wrap items-center gap-1">
-                <Icon icon="tabler:chevron-up" width="12" height="12" />
-                {{ formatBytesPerSecond(data?.net_out ?? 0) }}
-                <span class="px-0.5" />
-                <Icon icon="tabler:chevron-down" width="12" height="12" />
-                {{ formatBytesPerSecond(data?.net_in ?? 0) }}
+              <span class="text-xs sm:text-sm break-all flex flex-row flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                <span>
+                  <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.12em] text-green-600 dark:text-green-400" />{{ formatBytesPerSecond(data?.net_out ?? 0) }}
+                </span>
+                <span>
+                  <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.12em] text-blue-600 dark:text-blue-400" />{{ formatBytesPerSecond(data?.net_in ?? 0) }}
+                </span>
               </span>
             </div>
           </div>

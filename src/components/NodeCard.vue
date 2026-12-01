@@ -133,7 +133,7 @@ function openPingDialog() {
 
     <template #default>
       <div class="flex flex-col gap-3">
-        <div class="gap-x-3 gap-y-1 grid grid-cols-2 tabular-nums">
+        <div class="gap-x-3 gap-y-1 grid grid-cols-2 tabular-nums" :class="!props.node.online && 'opacity-50'">
           <!-- CPU -->
           <div class="flex flex-col gap-1">
             <div class="w-full text-xs flex flex-row justify-between">
@@ -191,7 +191,7 @@ function openPingDialog() {
               <span class="text-muted-foreground">
                 流量
               </span>
-              <span>{{ trafficUsedPercentage.toFixed(1) }}%</span>
+              <span :class="!showTrafficProgress(node) && 'text-muted-foreground'">{{ showTrafficProgress(node) ? `${trafficUsedPercentage.toFixed(1)}%` : '∞' }}</span>
             </div>
             <ProgressThin :percentage="trafficUsedPercentage" :status="trafficStatus" :height="4" />
             <DataTooltip placement="top" class="block">
@@ -206,14 +206,12 @@ function openPingDialog() {
               </div>
               <template #content>
                 <div class="flex items-center justify-between gap-3 whitespace-nowrap tabular-nums">
-                  <div class="text-[11px] flex flex-col">
-                    <div class="flex flex-row items-center gap-1">
-                      <Icon icon="tabler:chevron-up" width="12" height="12" />
-                      {{ formatBytes(props.node.net_monthly_up ?? 0) }}
+                  <div class="text-[11px] leading-4 flex flex-col">
+                    <div>
+                      <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_monthly_up ?? 0) }}
                     </div>
-                    <div class="flex flex-row items-center gap-1">
-                      <Icon icon="tabler:chevron-down" width="12" height="12" />
-                      {{ formatBytes(props.node.net_monthly_down ?? 0) }}
+                    <div>
+                      <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_monthly_down ?? 0) }}
                     </div>
                   </div>
                 </div>
@@ -226,42 +224,41 @@ function openPingDialog() {
             v-if="!props.node.online"
             class="absolute inset-0 z-10 flex flex-col items-center justify-center space-y-1"
           >
-            <span class="text-sm text-red-600">离线</span>
+            <span class="text-sm text-red-600 dark:text-red-400">离线</span>
             <div>{{ offlineTime }}</div>
           </div>
-          <div class="flex flex-col gap-y-2" :class="[!props.node.online && 'blur-xs opacity-60 pointer-events-none']">
+          <div
+            class="flex flex-col gap-y-2"
+            :class="[!props.node.online && 'blur-xs opacity-60 pointer-events-none']"
+            :aria-hidden="props.node.online ? undefined : 'true'"
+            :inert="!props.node.online || undefined"
+          >
             <!-- Glassmorphism 的三列双行结构，沿用 Emerald 的格式化与配色。 -->
-            <div class="grid gap-2 tabular-nums" :class="middleStatsGridClass">
+            <div class="grid gap-2 leading-4 tabular-nums" :class="middleStatsGridClass">
               <div class="flex min-w-0 flex-col gap-1">
-                <div class="flex items-center gap-1 text-green-600">
-                  <Icon icon="tabler:chevron-up" width="12" height="12" class="shrink-0" />
-                  <span class="truncate">{{ formatBytesPerSecond(props.node.net_out ?? 0) }}</span>
+                <div class="truncate text-green-600 dark:text-green-400">
+                  <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytesPerSecond(props.node.net_out ?? 0) }}
                 </div>
-                <div class="flex items-center gap-1 text-blue-600">
-                  <Icon icon="tabler:chevron-down" width="12" height="12" class="shrink-0" />
-                  <span class="truncate">{{ formatBytesPerSecond(props.node.net_in ?? 0) }}</span>
+                <div class="truncate text-blue-600 dark:text-blue-400">
+                  <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytesPerSecond(props.node.net_in ?? 0) }}
                 </div>
               </div>
               <div v-if="node.showTraffic !== false" class="flex min-w-0 flex-col gap-1">
-                <div class="flex items-center gap-1">
-                  <Icon icon="tabler:upload" width="12" height="12" class="shrink-0" />
-                  <span class="truncate">{{ formatBytes(props.node.net_total_up ?? 0) }}</span>
+                <div class="truncate">
+                  <Icon icon="tabler:upload" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_total_up ?? 0) }}
                 </div>
-                <div class="flex items-center gap-1">
-                  <Icon icon="tabler:download" width="12" height="12" class="shrink-0" />
-                  <span class="truncate">{{ formatBytes(props.node.net_total_down ?? 0) }}</span>
+                <div class="truncate">
+                  <Icon icon="tabler:download" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_total_down ?? 0) }}
                 </div>
               </div>
               <div v-if="node.showPrice !== false || node.showExpire !== false" class="flex min-w-0 flex-col gap-1">
-                <DataTooltip v-if="node.showExpire !== false" placement="top" :content="expiredDate" :disabled="!expiredDate" class="min-w-0" content-class="whitespace-nowrap">
-                  <div class="flex items-center gap-1" :class="remainingTimeTagClass">
-                    <Icon icon="tabler:calendar-stats" width="12" height="12" class="shrink-0" />
-                    <span class="truncate">{{ expiryText }}</span>
+                <DataTooltip v-if="node.showExpire !== false" placement="top" :content="expiredDate" :disabled="!expiredDate" class="block min-w-0" content-class="whitespace-nowrap">
+                  <div class="truncate" :class="remainingTimeTagClass">
+                    <Icon icon="tabler:calendar-stats" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ expiryText }}
                   </div>
                 </DataTooltip>
-                <div v-if="node.showPrice !== false" class="flex items-center gap-1">
-                  <Icon icon="tabler:coins" width="12" height="12" class="shrink-0" />
-                  <span class="truncate">{{ planText }}</span>
+                <div v-if="node.showPrice !== false" class="truncate">
+                  <Icon icon="tabler:coins" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ planText }}
                 </div>
               </div>
             </div>
@@ -278,12 +275,12 @@ function openPingDialog() {
               <div class="flex min-w-0 items-center justify-between">
                 <span class="truncate">TCP</span>
                 <div class="border-t-2 border-dotted border-gray-500/10 mx-2 flex-1" />
-                <span class="truncate font-medium text-green-600">{{ props.node.connections }}</span>
+                <span class="truncate font-medium text-green-600 dark:text-green-400">{{ props.node.connections }}</span>
               </div>
               <div class="flex min-w-0 items-center justify-between">
                 <span class="truncate">UDP</span>
                 <div class="border-t-2 border-dotted border-gray-500/10 mx-2 flex-1" />
-                <span class="truncate font-medium text-blue-600">{{ props.node.connections_udp }}</span>
+                <span class="truncate font-medium text-blue-600 dark:text-blue-400">{{ props.node.connections_udp }}</span>
               </div>
             </div>
             <div v-if="nodesStore.showThreeNetDetails" class="flex flex-col gap-2">
@@ -314,7 +311,6 @@ function openPingDialog() {
 <style scoped>
 .node-card {
   position: relative;
-  overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

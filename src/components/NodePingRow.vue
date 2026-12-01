@@ -119,7 +119,7 @@ async function selectLine(key: string) {
         <DropdownMenuTrigger as-child>
           <button
             type="button" class="min-w-0 truncate rounded text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            :disabled="appStore.savingPingLines.has(`${node.uuid}:${index}`)" :aria-label="`切换${name}线路`"
+            :disabled="appStore.savingPingLines.has(`${node.uuid}:${index}`)" :title="name" :aria-label="`切换${name}线路`"
           >
             {{ name }}
           </button>
@@ -137,13 +137,13 @@ async function selectLine(key: string) {
               :disabled="key === lineKey" @select="selectLine(String(key))"
             >
               <span>{{ entry.name }}</span>
-              <Icon v-if="key === lineKey" icon="tabler:check" class="size-3.5 text-emerald-600" aria-hidden="true" />
+              <Icon v-if="key === lineKey" icon="tabler:check" class="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span v-else-if="lines.includes(String(key))" class="text-muted-foreground">互换</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuPortal>
       </DropdownMenuRoot>
-      <span v-else class="truncate">{{ name }}</span>
+      <span v-else class="truncate" :title="name">{{ name }}</span>
       <DataTooltip as="button" type="button" placement="cursor" class="shrink-0 rounded font-medium tabular-nums text-foreground/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" :content="latencyPanelTooltip" :aria-label="`${name} 延迟 ${latencyDisplay}`" @click="emit('pingClick')">
         {{ latencyDisplay }}
       </DataTooltip>

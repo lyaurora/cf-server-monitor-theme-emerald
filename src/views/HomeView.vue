@@ -139,6 +139,10 @@ const pingDialogOpen = computed({
   },
 })
 
+function reloadCurrentPage() {
+  window.location.reload()
+}
+
 function handleNodeClick(node: typeof nodesStore.nodes[number]) {
   router.push({
     name: 'instance-detail',
@@ -189,7 +193,7 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
               <TabsList :class="pickSurfaceClass('w-max h-8 bg-background/60 rounded-md', 'w-max h-8 bg-background/50 backdrop-blur-xl rounded-md')">
                 <TabsTrigger
                   v-for="g in groups" :key="g.name" :value="g.name"
-                  class="h-6.5 flex-none shrink-0 text-xs border-none data-[state=active]:text-emerald-600 shadow-none rounded-sm"
+                  class="h-6.5 flex-none shrink-0 text-xs border-none data-[state=active]:text-emerald-600 dark:data-[state=active]:text-emerald-400 shadow-none rounded-sm"
                 >
                   {{ g.tab }}
                 </TabsTrigger>
@@ -203,7 +207,7 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
                   class="h-8 w-8 border-none shadow-none rounded-md"
                   :class="[
                     pickSurfaceClass('bg-background hover:bg-background/95', 'bg-background/50 hover:bg-background/60 backdrop-blur-xs'),
-                    offlineNodes.length > 0 && '!text-red-500',
+                    offlineNodes.length > 0 && '!text-red-500 dark:!text-red-400',
                     showOfflineOnly && '!bg-emerald-500/15',
                   ]"
                   @click="showOfflineOnly = !showOfflineOnly"
@@ -215,7 +219,7 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
                 variant="outline" size="icon" aria-label="卡片视图"
                 :aria-pressed="appStore.nodeViewMode === 'card'"
                 class="h-8 w-8 border-none shadow-none rounded-md"
-                :class="[pickSurfaceClass('bg-background hover:bg-background/95', 'bg-background/50 hover:bg-background/60 backdrop-blur-xs'), appStore.nodeViewMode === 'card' ? '!text-emerald-600 !bg-background' : '']"
+                :class="[pickSurfaceClass('bg-background hover:bg-background/95', 'bg-background/50 hover:bg-background/60 backdrop-blur-xs'), appStore.nodeViewMode === 'card' ? '!text-emerald-600 dark:!text-emerald-400 !bg-background' : '']"
                 @click="appStore.nodeViewMode = 'card'"
               >
                 <Icon icon="tabler:layout-grid" :width="14" :height="14" />
@@ -224,7 +228,7 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
                 variant="outline" size="icon" aria-label="列表视图"
                 :aria-pressed="appStore.nodeViewMode === 'list'"
                 class="h-8 w-8 border-none shadow-none rounded-md"
-                :class="[pickSurfaceClass('bg-background hover:bg-background/95', 'bg-background/50 hover:bg-background/60 backdrop-blur-xs'), appStore.nodeViewMode === 'list' ? '!text-emerald-600 !bg-background' : '']"
+                :class="[pickSurfaceClass('bg-background hover:bg-background/95', 'bg-background/50 hover:bg-background/60 backdrop-blur-xs'), appStore.nodeViewMode === 'list' ? '!text-emerald-600 dark:!text-emerald-400 !bg-background' : '']"
                 @click="appStore.nodeViewMode = 'list'"
               >
                 <Icon icon="tabler:table" :width="14" :height="14" />
@@ -281,7 +285,11 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
               @click="handleNodeClick"
               @ping-click="handlePingClick"
             />
-            <div v-else class="text-muted-foreground text-center py-8">
+            <div
+              v-else
+              class="text-muted-foreground text-center py-8 rounded-md"
+              :class="pickSurfaceClass('', 'bg-background/50 backdrop-blur-xs')"
+            >
               <Empty
                 :description="nodesStore.pageError === 'upgrade'
                   ? '后端数据库需要升级，请登录管理后台执行升级'
@@ -295,8 +303,11 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
                           ? '没有匹配的节点'
                           : '暂无节点'"
               >
-                <template v-if="showOfflineOnly || debouncedSearchText.trim()" #extra>
-                  <Button v-if="showOfflineOnly" variant="outline" size="sm" @click="showOfflineOnly = false">
+                <template v-if="nodesStore.pageError === 'network' || nodesStore.pageError === 'forbidden' || showOfflineOnly || debouncedSearchText.trim()" #extra>
+                  <Button v-if="nodesStore.pageError === 'network' || nodesStore.pageError === 'forbidden'" variant="outline" size="sm" @click="reloadCurrentPage">
+                    刷新页面
+                  </Button>
+                  <Button v-else-if="showOfflineOnly" variant="outline" size="sm" @click="showOfflineOnly = false">
                     显示全部状态
                   </Button>
                   <Button v-else variant="outline" size="sm" @click="searchText = ''">
@@ -317,7 +328,7 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
         :class="pickSurfaceClass('bg-background', 'bg-background/60')"
       >
         <DialogHeader class="flex h-13 flex-row items-center px-4">
-          <DialogTitle class="truncate">
+          <DialogTitle class="truncate pr-8">
             {{ selectedPingNode.name }} 延迟 / 丢包
           </DialogTitle>
           <DialogDescription class="sr-only">

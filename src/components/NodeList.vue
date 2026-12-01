@@ -6,7 +6,7 @@ import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
 import { useNodeListTransition } from '@/composables/useNodeListTransition'
 import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
-import { getTrafficUsedPercentage } from '@/utils/nodeHelper'
+import { getCustomTags, getTrafficUsedPercentage } from '@/utils/nodeHelper'
 import { getOSName } from '@/utils/osImageHelper'
 
 interface ColumnConfig {
@@ -56,7 +56,7 @@ const columns: ColumnConfig[] = [
   {
     key: 'tags',
     label: '标签',
-    width: 'minmax(180px, 1fr)',
+    width: 'minmax(120px, 0.8fr)',
     sortable: false,
   },
   {
@@ -100,7 +100,17 @@ const columns: ColumnConfig[] = [
 const sortKey = ref<string>('')
 const sortDir = ref<1 | -1>(1)
 const nameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+const RESOURCE_SORT_KEYS = new Set([
+  'cpu',
+  'mem',
+  'disk',
+  'traffic',
+  'rate',
+])
+const hasAnyTags = computed(() => props.nodes.some(node => getCustomTags(node).length > 0))
 const visibleColumns = computed(() => columns.filter((col) => {
+  if (col.key === 'tags')
+    return hasAnyTags.value
   if (col.key === 'traffic')
     return props.nodes.some(node => node.showTraffic !== false)
   if (col.key === 'latency')
@@ -158,6 +168,12 @@ const sortedNodes = computed(() => {
   if (!key)
     return nodes
   return nodes.sort((a, b) => {
+    // 按资源指标排序时离线节点一律后置，避免离线前残留的旧数值混排到在线节点前列
+    if (RESOURCE_SORT_KEYS.has(key) && a.online !== b.online) {
+      return a.online
+        ? -1
+        : 1
+    }
     switch (key) {
       case 'status': return dir * ((a.online ? 1 : 0) - (b.online ? 1 : 0))
       case 'name': return dir * nameCollator.compare(a.name || '', b.name || '')

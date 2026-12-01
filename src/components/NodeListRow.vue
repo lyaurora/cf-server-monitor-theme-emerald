@@ -111,7 +111,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
 
         <!-- 标签 -->
         <div v-else-if="col.key === 'tags'" :class="[!node.online && 'blur-sm opacity-30']">
-          <div class="flex flex-wrap gap-1 items-center">
+          <div class="flex max-h-12 flex-wrap items-center gap-1 overflow-hidden">
             <Badge
               v-for="(tag, tagIndex) in customTags" :key="tagIndex" variant="outline"
               class="!text-[11px] rounded text-muted-foreground border-muted-foreground/10 px-1.5"
@@ -200,7 +200,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
             <div class="space-y-1 w-full">
               <div class="text-[10px] text-muted-foreground truncate">
                 <span class="inline group-hover:hidden">
-                  {{ trafficUsedPercentage.toFixed(1) }}%
+                  {{ showTrafficProgress(node) ? `${trafficUsedPercentage.toFixed(1)}%` : '∞' }}
                 </span>
                 <span class="hidden group-hover:inline">
                   {{ formatBytes(trafficUsed) }} /
@@ -214,13 +214,11 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
               />
             </div>
             <template #content>
-              <span class="flex flex-row gap-0.5 items-center whitespace-nowrap tabular-nums">
-                <Icon icon="tabler:chevron-up" width="12" height="12" />
-                {{ formatBytes(node.net_monthly_up ?? 0) }}
+              <span class="block whitespace-nowrap leading-4 tabular-nums">
+                <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-0.5 inline-block align-[-0.2em]" />{{ formatBytes(node.net_monthly_up ?? 0) }}
               </span>
-              <span class="flex flex-row gap-0.5 items-center whitespace-nowrap tabular-nums">
-                <Icon icon="tabler:chevron-down" width="12" height="12" />
-                {{ formatBytes(node.net_monthly_down ?? 0) }}
+              <span class="block whitespace-nowrap leading-4 tabular-nums">
+                <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-0.5 inline-block align-[-0.2em]" />{{ formatBytes(node.net_monthly_down ?? 0) }}
               </span>
             </template>
           </DataTooltip>
@@ -228,14 +226,12 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
 
         <!-- 速率 -->
         <div v-else-if="col.key === 'rate'" class="tabular-nums" :class="[!node.online && 'blur-sm opacity-30']">
-          <div class="text-[10px] flex flex-col">
-            <span class="text-emerald-600 flex flex-row gap-1 items-center">
-              <Icon icon="tabler:chevron-up" width="12" height="12" />
-              {{ formatBytesPerSecond(node.net_out ?? 0) }}
+          <div class="text-[10px] leading-4 flex flex-col">
+            <span class="truncate text-emerald-600 dark:text-emerald-400">
+              <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.2em]" />{{ formatBytesPerSecond(node.net_out ?? 0) }}
             </span>
-            <span class="text-blue-600 flex flex-row gap-1 items-center">
-              <Icon icon="tabler:chevron-down" width="12" height="12" />
-              {{ formatBytesPerSecond(node.net_in ?? 0) }}
+            <span class="truncate text-blue-600 dark:text-blue-400">
+              <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.2em]" />{{ formatBytesPerSecond(node.net_in ?? 0) }}
             </span>
           </div>
         </div>
@@ -252,7 +248,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
             class="block truncate rounded-sm text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :aria-label="`${node.name}，离线，查看详情`" @click.stop
           >
-            <span class="text-red-500">离线</span> {{ node.name }}
+            <span class="text-red-500 dark:text-red-400">离线</span> {{ node.name }}
           </RouterLink>
           <div class="text-xs text-muted-foreground">
             {{ offlineTime }}
