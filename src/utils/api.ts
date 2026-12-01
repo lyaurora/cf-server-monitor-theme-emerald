@@ -452,6 +452,7 @@ function themeString(value: unknown, fallback: string): string {
 }
 
 const EXPLICIT_HTTP_URL_REGEX = /^https?:\/\//i
+const SAFE_RELATIVE_MEDIA_URL_REGEX = /^(?:\/(?!\/)|\.\.?\/)/
 
 function hasUnsafeUrlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -475,6 +476,15 @@ function themeHttpUrl(value: unknown, fallback: string): string {
   catch {
     return fallback
   }
+}
+
+function themeMediaUrl(value: unknown, fallback: string): string {
+  const text = themeString(value, fallback)
+  if (!text || hasUnsafeUrlChar(text))
+    return fallback
+  if (SAFE_RELATIVE_MEDIA_URL_REGEX.test(text))
+    return text
+  return themeHttpUrl(text, fallback)
 }
 
 function themeNumber(value: unknown, fallback: number, min: number, max: number): number {
@@ -519,8 +529,8 @@ export function adaptThemeOptions(value: unknown, fallbackThemeMode?: ThemeMode)
     policeUrl: themeHttpUrl(options.policeUrl, DEFAULT_THEME_SETTINGS.policeUrl),
     backgroundEnabled: themeBoolean(options.backgroundEnabled, DEFAULT_THEME_SETTINGS.backgroundEnabled),
     backgroundType: themeEnum(options.backgroundType, DEFAULT_THEME_SETTINGS.backgroundType, ['image', 'video']),
-    lightBackgroundUrl: themeString(options.lightBackgroundUrl, DEFAULT_THEME_SETTINGS.lightBackgroundUrl),
-    darkBackgroundUrl: themeString(options.darkBackgroundUrl, DEFAULT_THEME_SETTINGS.darkBackgroundUrl),
+    lightBackgroundUrl: themeMediaUrl(options.lightBackgroundUrl, DEFAULT_THEME_SETTINGS.lightBackgroundUrl),
+    darkBackgroundUrl: themeMediaUrl(options.darkBackgroundUrl, DEFAULT_THEME_SETTINGS.darkBackgroundUrl),
     backgroundBlur: themeNumber(options.backgroundBlur, DEFAULT_THEME_SETTINGS.backgroundBlur, 0, 100),
     backgroundOverlay: themeNumber(options.backgroundOverlay, DEFAULT_THEME_SETTINGS.backgroundOverlay, -100, 100),
   }

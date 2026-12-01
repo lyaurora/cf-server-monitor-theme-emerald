@@ -238,7 +238,22 @@ class InitManager {
       // Failures before page setup have no automatic retry path.
       if (!this.stopRouteWatch) {
         this.terminalFailure = true
-        this.reportConnectionIssue('failed')
+        if (error instanceof ApiError && error.code === 409) {
+          this.nodesStore.pageError = 'upgrade'
+          this.reportConnectionIssue('failed', error.message)
+        }
+        else if (error instanceof ApiError && (error.code === 401 || error.code === 403)) {
+          this.nodesStore.pageError = 'forbidden'
+          this.reportConnectionIssue('failed')
+        }
+        else if (error instanceof Error && error.message.includes('Turnstile')) {
+          this.nodesStore.pageError = 'forbidden'
+          this.reportConnectionIssue('failed', error.message)
+        }
+        else {
+          this.nodesStore.pageError = 'network'
+          this.reportConnectionIssue('failed')
+        }
       }
       throw error
     }
