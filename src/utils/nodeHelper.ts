@@ -119,7 +119,7 @@ export function getPriceTags(node: NodeData, lang: 'zh-CN' | 'en-US', now = Date
 export function getRemainingTimeTagClass(node: NodeData, now = Date.now()): string {
   if (!node.expired_at || !Number.isFinite(new Date(node.expired_at).getTime()))
     return ''
-  return getExpireTextClass(node.expired_at, now)
+  return getExpireTextClass(node.expired_at, now, node.auto_renewal)
 }
 
 /**

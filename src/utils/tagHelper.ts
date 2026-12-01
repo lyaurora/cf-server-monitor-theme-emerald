@@ -113,10 +113,14 @@ export function getExpireStatus(expiredAt: string | number | undefined, now = Da
  * @param expiredAt 过期时间
  * @returns Tailwind 文本颜色类
  */
-export function getExpireTextClass(expiredAt: string | number | undefined, now = Date.now()): string {
+export function getExpireTextClass(expiredAt: string | number | undefined, now = Date.now(), autoRenewal = false): string {
   const status = getExpireStatus(expiredAt, now)
 
-  if (status === 'expired' || status === 'critical')
+  if (status === 'expired')
+    return 'text-destructive'
+  if (autoRenewal && (status === 'critical' || status === 'warning'))
+    return 'text-emerald-600 dark:text-emerald-400'
+  if (status === 'critical')
     return 'text-destructive'
   if (status === 'warning')
     return 'text-yellow-600 dark:text-yellow-400'

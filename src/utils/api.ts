@@ -155,6 +155,8 @@ export interface CfServer {
   traffic_limit?: string | number
   traffic_calc_type?: string
   reset_day?: number
+  ip_v4?: boolean | string | number | null
+  ip_v6?: boolean | string | number | null
   report_interval?: number
   sort_order?: number
   cpu?: number | string
@@ -1450,6 +1452,12 @@ export function adaptServer(server: CfServer, sysConfig: SysConfig | undefined =
       showTraffic: sysConfig?.show_tf === undefined || enabled(sysConfig.show_tf),
       traffic_limit: parseTrafficLimit(server.traffic_limit),
       traffic_limit_type: trafficLimitType(server.traffic_calc_type),
+      ip_v4: server.ip_v4 === undefined || server.ip_v4 === null
+        ? undefined
+        : enabled(server.ip_v4),
+      ip_v6: server.ip_v6 === undefined || server.ip_v6 === null
+        ? undefined
+        : enabled(server.ip_v6),
     },
     status: {
       ...adaptStatusRecord(uuid, wire, updatedAt

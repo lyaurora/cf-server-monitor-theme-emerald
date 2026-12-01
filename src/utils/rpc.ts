@@ -31,6 +31,8 @@ export interface Client {
   showTraffic: boolean
   traffic_limit: number
   traffic_limit_type: TrafficLimitType
+  ip_v4?: boolean
+  ip_v6?: boolean
 }
 
 export interface NodeStatusPing {

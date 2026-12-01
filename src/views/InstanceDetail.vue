@@ -197,7 +197,7 @@ const remainingTimeValueClass = computed(() => {
   if (!data.value?.expired_at)
     return ''
 
-  return getExpireTextClass(data.value.expired_at, nodesStore.pingNow.getTime())
+  return getExpireTextClass(data.value.expired_at, nodesStore.pingNow.getTime(), data.value.auto_renewal)
 })
 
 const metricCards = computed<MetricCard[]>(() => {
@@ -331,6 +331,14 @@ const trafficUsageText = computed(() => {
   return `${formatBytes(trafficUsed.value)} / ${formatBytes(data.value?.traffic_limit ?? 0)}`
 })
 
+const ipStackBadges = computed(() => {
+  const badges: string[] = []
+  if (data.value?.ip_v4)
+    badges.push('IPv4')
+  if (data.value?.ip_v6)
+    badges.push('IPv6')
+  return badges
+})
 const trafficProgressStyle = computed(() => ({
   width: `${trafficUsedPercentage.value}%`,
 }))
@@ -499,6 +507,16 @@ const trafficProgressBgClass = computed(() => {
           :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
           content-class="pt-0"
         >
+          <template v-if="ipStackBadges.length" #header-extra>
+            <div class="flex items-center gap-1">
+              <Badge
+                v-for="stack in ipStackBadges" :key="stack" variant="outline"
+                class="h-5 rounded border-border/50 bg-slate-500/8 px-1.5 text-[10px] font-medium text-foreground/75"
+              >
+                {{ stack }}
+              </Badge>
+            </div>
+          </template>
           <div class="gap-3 grid" :class="data.showTraffic !== false ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'">
             <div v-if="data.showTraffic !== false" class="relative min-w-0 overflow-hidden rounded-sm bg-slate-500/5 p-2">
               <div
