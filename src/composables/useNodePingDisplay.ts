@@ -8,7 +8,132 @@ export type NodePingMetric = 'latency' | 'loss'
 export interface NodePingBar {
   key: string
   className: string
+  color?: string
   tooltip: string
+}
+
+interface OklchStop {
+  at: number
+  l: number
+  c: number
+  h: number
+  a: number
+}
+
+// 基于 Tailwind v4 原生 OKLCH 色标插值：0–60ms 保持与原版 emerald-600/90 完全一致的饱和翠绿，
+// 抬升黄绿/暖金过渡明度避免发闷，向高延迟平滑过渡到 green → 嫩绿 → 暖金 → amber → orange；超时单独保留 rose-500。
+const LATENCY_COLOR_STOPS: readonly OklchStop[] = [
+  {
+    at: 60,
+    l: 0.596,
+    c: 0.145,
+    h: 163.2,
+    a: 0.9,
+  },
+  {
+    at: 120,
+    l: 0.705,
+    c: 0.195,
+    h: 148,
+    a: 0.86,
+  },
+  {
+    at: 180,
+    l: 0.79,
+    c: 0.205,
+    h: 124,
+    a: 0.86,
+  },
+  {
+    at: 225,
+    l: 0.805,
+    c: 0.185,
+    h: 88,
+    a: 0.88,
+  },
+  {
+    at: 270,
+    l: 0.765,
+    c: 0.19,
+    h: 68,
+    a: 0.88,
+  },
+  {
+    at: 360,
+    l: 0.705,
+    c: 0.213,
+    h: 47.6,
+    a: 0.88,
+  },
+]
+
+// 丢包连续色带（%）：0% 保持原版 emerald-600/90，1% 起平滑预警至亮金（4%）→ 亮橙（10%）→ 玫红（22%+）。
+const LOSS_COLOR_STOPS: readonly OklchStop[] = [
+  {
+    at: 0,
+    l: 0.596,
+    c: 0.145,
+    h: 163.2,
+    a: 0.9,
+  },
+  {
+    at: 1,
+    l: 0.705,
+    c: 0.195,
+    h: 146,
+    a: 0.86,
+  },
+  {
+    at: 4,
+    l: 0.8,
+    c: 0.188,
+    h: 86,
+    a: 0.88,
+  },
+  {
+    at: 10,
+    l: 0.705,
+    c: 0.213,
+    h: 47.6,
+    a: 0.88,
+  },
+  {
+    at: 22,
+    l: 0.645,
+    c: 0.246,
+    h: 16.4,
+    a: 0.88,
+  },
+]
+
+function formatOklch(l: number, c: number, h: number, a: number): string {
+  const hue = ((h % 360) + 360) % 360
+  return `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${hue.toFixed(1)} / ${a.toFixed(2)})`
+}
+
+const TIMEOUT_BAR_COLOR = formatOklch(0.645, 0.246, 16.4, 0.88)
+
+function sampleColorRamp(value: number, stops: readonly OklchStop[]): string {
+  const first = stops[0]!
+  if (!Number.isFinite(value) || value <= first.at)
+    return formatOklch(first.l, first.c, first.h, first.a)
+  for (let i = 1; i < stops.length; i++) {
+    const prev = stops[i - 1]!
+    const next = stops[i]!
+    if (value <= next.at) {
+      const ratio = next.at === prev.at
+        ? 0
+        : (value - prev.at) / (next.at - prev.at)
+      return formatOklch(
+        prev.l + (next.l - prev.l) * ratio,
+        prev.c + (next.c - prev.c) * ratio,
+        prev.h + (next.h - prev.h) * ratio,
+        prev.a + (next.a - prev.a) * ratio,
+      )
+    }
+  }
+  const last = stops.at(-1)!
+  return formatOklch(last.l, last.c, last.h, last.a)
 }
 
 function formatBarTime(time: number): string {
@@ -16,28 +141,14 @@ function formatBarTime(time: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-function getLatencyToneClass(latency: number): string {
-  if (latency <= 60)
-    return 'bg-emerald-600/90'
-  if (latency <= 120)
-    return 'bg-green-500/80'
-  if (latency <= 180)
-    return 'bg-lime-400/80'
-  if (latency <= 240)
-    return 'bg-yellow-400/80'
-  return 'bg-rose-500/80'
+function getLatencyBarColor(latency: number): string {
+  // 按 1ms 量化，与 Tooltip 展示精度对齐，避免亚毫秒波动引起色值字符串反复变更
+  return sampleColorRamp(Math.round(latency), LATENCY_COLOR_STOPS)
 }
 
-function getLossToneClass(loss: number): string {
-  if (loss <= 1)
-    return 'bg-emerald-600/90'
-  if (loss <= 3)
-    return 'bg-green-500/80'
-  if (loss <= 6)
-    return 'bg-lime-400/80'
-  if (loss <= 9)
-    return 'bg-yellow-400/80'
-  return 'bg-rose-500/80'
+function getLossBarColor(loss: number): string {
+  // 按 0.1% 量化，与 Tooltip 展示精度对齐
+  return sampleColorRamp(Math.round(loss * 10) / 10, LOSS_COLOR_STOPS)
 }
 
 const emptyBarsCache = new Map<string, NodePingBar[]>()
@@ -105,11 +216,14 @@ export function useNodePingDisplay(
         const summary = pingLatencySummary(segmentPoints, segmentEnd, nodesStore.pingSampleIntervalMs, segmentStart)
         bars.push({
           key: `${metric}-${index}`,
-          className: summary.timedOut
-            ? 'bg-rose-500/80'
-            : summary.value === null
-              ? 'bg-muted-foreground/15'
-              : getLatencyToneClass(summary.value),
+          className: !summary.timedOut && summary.value === null
+            ? 'bg-muted-foreground/15'
+            : '',
+          color: summary.timedOut
+            ? TIMEOUT_BAR_COLOR
+            : summary.value !== null
+              ? getLatencyBarColor(summary.value)
+              : undefined,
           tooltip: `${timeRange} · ${summary.timedOut
             ? '超时'
             : summary.value === null
@@ -123,7 +237,10 @@ export function useNodePingDisplay(
           key: `${metric}-${index}`,
           className: value === null
             ? 'bg-muted-foreground/15'
-            : getLossToneClass(value),
+            : '',
+          color: value !== null
+            ? getLossBarColor(value)
+            : undefined,
           tooltip: `${timeRange} · ${value === null
             ? 'N/A'
             : `${Number(value.toFixed(1))}%`}`,
@@ -134,7 +251,7 @@ export function useNodePingDisplay(
     // New samples can leave every displayed value unchanged; avoid invalidating the row in that case.
     if (previous?.length === bars.length && bars.every((bar, index) => {
       const old = previous[index]!
-      return bar.key === old.key && bar.className === old.className && bar.tooltip === old.tooltip
+      return bar.key === old.key && bar.className === old.className && bar.color === old.color && bar.tooltip === old.tooltip
     })) {
       return previous
     }

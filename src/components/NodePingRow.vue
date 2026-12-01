@@ -165,7 +165,7 @@ async function selectLine(key: string) {
         v-for="(bar, barIndex) in panel.bars" :key="bar.key"
         class="pointer-events-none absolute top-1/2 h-(--bar-h) w-(--bar-w) -translate-y-1/2 rounded-[1px] transition-transform duration-150"
         :class="[bar.className, hoveredBar?.panel === panel.name && hoveredBar.index === barIndex && 'scale-y-200']"
-        :style="{ left: barLayout.lefts[barIndex] }"
+        :style="{ left: barLayout.lefts[barIndex], backgroundColor: bar.color }"
       />
     </DataTooltip>
   </div>
