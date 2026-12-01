@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { usePreferredReducedMotion } from '@vueuse/core'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
+import { useAppStore } from '@/stores/app'
 
 interface Props {
   visibilityHeight?: number
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  visibilityHeight: 1,
+  visibilityHeight: 320,
 })
 
 const emit = defineEmits<{
   scrolled: [boolean]
 }>()
+
+const appStore = useAppStore()
+const { pickSurfaceClass } = useBackgroundSurface()
+const reducedMotion = usePreferredReducedMotion()
+const motionDisabled = computed(() => appStore.disablePageAnimation || reducedMotion.value === 'reduce')
 
 const show = ref(false)
 
@@ -22,7 +30,12 @@ function handleScroll() {
 }
 
 function scrollToTop() {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  window.scrollTo({
+    top: 0,
+    behavior: motionDisabled.value
+      ? 'instant'
+      : 'smooth',
+  })
 }
 
 onMounted(() => {
@@ -37,6 +50,7 @@ onUnmounted(() => {
 
 <template>
   <Transition
+    :css="!motionDisabled"
     enter-active-class="transition-all duration-200"
     enter-from-class="opacity-0 translate-y-2"
     enter-to-class="opacity-100 translate-y-0"
@@ -46,7 +60,9 @@ onUnmounted(() => {
   >
     <button
       v-show="show"
-      class="fixed bottom-8 right-8 z-[9999] size-10 rounded-full bg-background border shadow-sm flex items-center justify-center text-foreground hover:bg-accent transition-colors"
+      type="button"
+      class="fixed bottom-[max(3.5rem,calc(env(safe-area-inset-bottom)+3rem))] right-4 z-20 flex size-10 items-center justify-center rounded-full border text-foreground shadow-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:bottom-8 sm:right-6"
+      :class="pickSurfaceClass('bg-background/90 border-border', 'bg-background/75 border-border/50 backdrop-blur-md')"
       aria-label="返回顶部"
       @click="scrollToTop"
     >

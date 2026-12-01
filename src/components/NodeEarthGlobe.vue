@@ -556,11 +556,11 @@ function formatRate(bytesPerSec: number): string {
           class="size-4 block absolute -bottom-2 -left-2 z-1 drop-shadow-[0_0_2px_rgba(0,0,0,0.1)]"
         >
         <div class="relative z-2 bg-background/60 rounded py-0.5 px-1 text-xs zoom-80 items-start justify-center text-nowrap">
-          <div class="text-green-600 flex flex-row items-center gap-0.5">
-            <Icon icon="tabler:chevron-up" width="12" height="12" /> {{ formatRate(rateFor(cluster.code).up) }}
+          <div class="text-green-600 dark:text-green-400">
+            <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" />{{ formatRate(rateFor(cluster.code).up) }}
           </div>
-          <div class="text-blue-600 flex flex-row items-center gap-0.5">
-            <Icon icon="tabler:chevron-down" width="12" height="12" /> {{ formatRate(rateFor(cluster.code).down) }}
+          <div class="text-blue-600 dark:text-blue-400">
+            <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" />{{ formatRate(rateFor(cluster.code).down) }}
           </div>
         </div>
       </div>
@@ -572,11 +572,11 @@ function formatRate(bytesPerSec: number): string {
     >
       <div v-if="onlineServers > 0" class="flex items-center gap-1">
         <span class="inline-block size-1.5 rounded-full bg-green-600" :class="!appStore.disablePageAnimation && 'animate-pulse'" />
-        <span class="text-green-600">{{ onlineServers }}</span>
+        <span class="text-green-600 dark:text-green-400">{{ onlineServers }}</span>
       </div>
       <div v-if="offlineServers > 0" class="flex items-center gap-1">
         <span class="inline-block size-1.5 rounded-full bg-yellow-600" :class="!appStore.disablePageAnimation && 'animate-pulse'" />
-        <span class="text-yellow-600">{{ offlineServers }}</span>
+        <span class="text-yellow-600 dark:text-yellow-400">{{ offlineServers }}</span>
       </div>
       <!-- <div v-if="totalServers > 0" class="flex items-center gap-1">
         <span class="inline-block size-1.5 rounded-full bg-blue-600 animate-pulse" />

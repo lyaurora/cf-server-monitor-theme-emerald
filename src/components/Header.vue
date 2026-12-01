@@ -59,9 +59,9 @@ const sitename = computed(() => appStore.publicSettings?.sitename || initialTitl
 </script>
 
 <template>
-  <div
-    class="transition-all duration-200 top-0 sticky z-10 border-b border-transparent"
-    :class="isScrolled ? 'backdrop-blur-xl' : 'bg-transparent'"
+  <header
+    class="transition-all duration-200 top-0 sticky z-10 border-b"
+    :class="isScrolled ? 'bg-background/25 border-border/20 backdrop-blur-xl' : 'bg-transparent border-transparent'"
   >
     <div class="px-4 flex-between h-14 max-w-[1280px] mx-auto">
       <RouterLink to="/" class="flex min-w-0 items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="返回首页">
@@ -69,17 +69,17 @@ const sitename = computed(() => appStore.publicSettings?.sitename || initialTitl
           <AvatarImage :src="siteFavicon" :alt="sitename" class="rounded-none" />
           <AvatarFallback>{{ sitename.slice(0, 1) }}</AvatarFallback>
         </Avatar>
-        <h3 class="m-0 truncate text-lg font-semibold">
+        <h1 class="m-0 truncate text-lg font-semibold">
           {{ sitename }}
-        </h3>
+        </h1>
       </RouterLink>
       <div class="flex items-center gap-2">
-        <DataTooltip v-for="button in actionButtons" :key="button.action" :content="button.title" placement="left" touch-behavior="passthrough" content-class="whitespace-nowrap text-[11px] px-2">
+        <DataTooltip v-for="button in actionButtons" :key="button.action" :content="button.title" placement="bottom" touch-behavior="passthrough" content-class="right-0 left-auto translate-x-0 whitespace-nowrap text-[11px] px-2">
           <Button variant="ghost" size="icon-sm" :aria-label="button.title" @click="handleButtonClick(button.action)">
             <Icon :icon="button.icon" :width="18" :height="18" />
           </Button>
         </DataTooltip>
       </div>
     </div>
-  </div>
+  </header>
 </template>

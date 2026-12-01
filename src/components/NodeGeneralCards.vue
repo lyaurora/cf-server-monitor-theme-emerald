@@ -2,8 +2,9 @@
 import type { NodeData } from '@/stores/nodes'
 import type { CurrencyCode } from '@/utils/financeHelper'
 import { Icon } from '@iconify/vue'
-import { onClickOutside } from '@vueuse/core'
+import { onClickOutside, useEventListener } from '@vueuse/core'
 import { computed, defineAsyncComponent, onMounted, ref, useId } from 'vue'
+import { Button } from '@/components/ui/button'
 import { CardX } from '@/components/ui/card-x'
 import { DataTooltip } from '@/components/ui/data-tooltip'
 import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
@@ -47,6 +48,11 @@ const financePanelId = useId()
 onClickOutside(financeWrapperRef, () => {
   if (openFinanceCard.value)
     openFinanceCard.value = false
+})
+
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && openFinanceCard.value)
+    closeFinanceCard()
 })
 
 function closeFinanceCard() {
@@ -194,16 +200,22 @@ const cardGridClass = computed(() => {
     return `h-42 -mt-42 md:mt-0 col-span-12 row-start-3 z-9 md:h-auto md:col-span-6 md:row-start-1 grid ${colsClass} grid-rows-2 grid-flow-col gap-2`
   }
   const desktopCols = visibleCardCount.value === 6
-    ? 'md:grid-cols-6'
+    ? 'sm:grid-cols-3 lg:grid-cols-6'
     : visibleCardCount.value === 5
-      ? 'md:grid-cols-5'
-      : 'md:grid-cols-4'
-  const mobileCols = visibleCardCount.value <= 4
-    ? 'grid-cols-2'
-    : 'grid-cols-3'
-  return `col-span-1 grid ${mobileCols} ${desktopCols} gap-2`
+      ? 'sm:grid-cols-3 lg:grid-cols-5'
+      : 'sm:grid-cols-2 lg:grid-cols-4'
+  return `col-span-1 grid grid-cols-2 ${desktopCols} gap-2`
 })
 const cardSizingClass = computed(() => showVisualPanel.value ? '' : 'min-h-18 md:min-h-24')
+const metricValueSizeClass = computed(() => showVisualPanel.value
+  ? 'text-base md:text-2xl'
+  : 'text-base sm:text-xl xl:text-2xl')
+const financePopoverPositionClass = computed(() => {
+  if (showVisualPanel.value)
+    return 'left-1/2 -translate-x-1/2'
+  // cards 模式下第 3 张财务卡在 2 列时居左、3 列时居右、宽屏 5-6 列时居中。
+  return 'left-0 translate-x-0 sm:left-auto sm:right-0 lg:left-1/2 lg:right-auto lg:-translate-x-1/2'
+})
 
 onMounted(async () => {
   exchangeRateBaseCurrency.value = financeHelper.getStoredFinanceCurrency()
@@ -242,7 +254,7 @@ onMounted(async () => {
               :key="`memory-${summaryTransitionKey}`" class="flex items-baseline gap-1 min-w-0 tabular-nums"
               :style="getMetricSwitchStyle(0)"
             >
-              <span class="text-base md:text-2xl font-bold leading-none tracking-tight">
+              <span class="shrink-0 font-bold leading-none tracking-tight" :class="metricValueSizeClass">
                 {{ formattedMemoryUsed.value }}
               </span>
               <span class="text-[11px] md:text-xs font-medium text-muted-foreground truncate">
@@ -274,7 +286,7 @@ onMounted(async () => {
               :key="`disk-${summaryTransitionKey}`" class="flex items-baseline gap-1 min-w-0 tabular-nums"
               :style="getMetricSwitchStyle(1)"
             >
-              <span class="text-base md:text-2xl font-bold leading-none tracking-tight">{{ formattedDiskUsed.value
+              <span class="shrink-0 font-bold leading-none tracking-tight" :class="metricValueSizeClass">{{ formattedDiskUsed.value
               }}</span>
               <span class="text-[11px] md:text-xs font-medium text-muted-foreground truncate">
                 {{ formattedDiskUsed.unit }} / {{ formattedDiskTotal.value }} {{ formattedDiskTotal.unit }}
@@ -288,7 +300,6 @@ onMounted(async () => {
         ref="financeWrapperRef"
         class="relative w-full h-full"
         :class="cardSizingClass"
-        @keydown.esc.stop="closeFinanceCard"
       >
         <CardX
           :id="financeTriggerId" role="button" tabindex="0" :aria-expanded="openFinanceCard" :aria-controls="financePanelId" aria-label="查看财务汇总"
@@ -311,10 +322,10 @@ onMounted(async () => {
                 :key="`remaining-value-${summaryTransitionKey}`" class="flex items-baseline gap-1 min-w-0 tabular-nums"
                 :style="getMetricSwitchStyle(2)"
               >
-                <span class="text-base md:text-2xl font-bold leading-none tracking-tight">
+                <span class="truncate font-bold leading-none tracking-tight" :class="metricValueSizeClass">
                   {{ financeHeadline.symbol }}{{ financeHeadline.value }}
                 </span>
-                <span class="block truncate text-[11px] md:text-xs font-medium text-muted-foreground">
+                <span class="block shrink-0 text-[11px] md:text-xs font-medium text-muted-foreground">
                   {{ financeHeadline.currency }}
                 </span>
               </div>
@@ -326,56 +337,61 @@ onMounted(async () => {
           hoverable
           class="absolute top-0 z-20 min-h-42 w-[min(calc(100vw-2rem),22rem)] -translate-y-[25%] rounded-md border-none shadow-[0_0_20px,0_0_0_1px] shadow-emerald-600/10 transition-all"
           :class="[
-            pickSurfaceClass('bg-background', 'bg-background/50 backdrop-blur-lg'),
-            showVisualPanel
-              ? 'left-1/2 -translate-x-1/2'
-              : 'right-0 translate-x-0 md:left-1/2 md:right-auto md:-translate-x-1/2',
+            pickSurfaceClass('bg-background', 'bg-background/85 backdrop-blur-xl'),
+            financePopoverPositionClass,
             openFinanceCard ? 'opacity-100 scale-100 -translate-y-[5%]' : 'opacity-0 pointer-events-none scale-50',
           ]"
-          content-class="flex flex-1 flex-col !p-4" @click="closeFinanceCard"
+          content-class="flex flex-1 flex-col !p-4"
         >
-          <div class="flex flex-1 min-w-0 flex-col overflow-hidden">
-            <div class="shrink-0 grid grid-cols-3 gap-1.5">
-              <div v-for="(item, index) in financeSummaryItems" :key="item.label" class="min-w-0">
-                <div class="flex mb-1.5 items-center text-xs font-medium text-muted-foreground">
-                  {{ item.label }}
-                </div>
-                <Transition v-bind="metricSwitchTransitionProps">
-                  <div
-                    :key="`remaining-value-${summaryTransitionKey}-${exchangeRateBaseCurrency}`" class="flex min-w-0 items-baseline truncate tabular-nums"
-                    :style="getMetricSwitchStyle(index)"
-                  >
-                    <span class="shrink-0 text-xs mr-0.5 font-semibold leading-none text-muted-foreground">
-                      {{ item.symbol }}
-                    </span>
-                    <span class=" text-sm md:text-lg font-bold leading-none tracking-tight">
-                      {{ item.value }}
-                    </span>
+          <div class="flex flex-1 min-w-0 flex-col gap-3 overflow-hidden">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1 grid grid-cols-3 gap-1.5">
+                <div v-for="(item, index) in financeSummaryItems" :key="item.label" class="min-w-0">
+                  <div class="flex mb-1.5 items-center text-xs font-medium text-muted-foreground">
+                    {{ item.label }}
                   </div>
-                </Transition>
+                  <Transition v-bind="metricSwitchTransitionProps">
+                    <div
+                      :key="`remaining-value-${summaryTransitionKey}-${exchangeRateBaseCurrency}`" class="flex min-w-0 items-baseline truncate tabular-nums"
+                      :style="getMetricSwitchStyle(index)"
+                    >
+                      <span class="shrink-0 text-xs mr-0.5 font-semibold leading-none text-muted-foreground">
+                        {{ item.symbol }}
+                      </span>
+                      <span class="truncate text-sm md:text-lg font-bold leading-none tracking-tight">
+                        {{ item.value }}
+                      </span>
+                    </div>
+                  </Transition>
+                </div>
               </div>
+              <Button
+                type="button" variant="ghost" size="icon-xs" aria-label="关闭财务汇总"
+                class="-mr-1 -mt-1 shrink-0 text-muted-foreground hover:text-foreground"
+                @click="closeFinanceCard"
+              >
+                <Icon icon="lucide:x" :width="14" :height="14" />
+              </Button>
             </div>
-            <div class="flex-1" />
             <div class="flex flex-col flex-1">
-              <div class="flex mb-1 items-center justify-between gap-2">
+              <div class="flex mb-1.5 items-center justify-between gap-2">
                 <div class="flex items-center gap-1 text-xs font-medium tracking-wider text-muted-foreground">
                   今日汇率
                 </div>
                 <select
                   :value="exchangeRateBaseCurrency"
                   class="shrink-0 rounded-sm border border-border/70 bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus:text-foreground"
-                  aria-label="切换汇率基准币种" @click.stop @change.stop="setExchangeRateBaseCurrency"
+                  aria-label="切换汇率基准币种" @change="setExchangeRateBaseCurrency"
                 >
                   <option v-for="currency in financeRateCurrencies" :key="currency" :value="currency">
                     {{ currency }}
                   </option>
                 </select>
               </div>
-              <div class="flex-1" />
               <div class="grid grid-cols-2 gap-y-1 gap-x-4 tabular-nums">
                 <div
                   v-for="(row, index) in exchangeRateRows" :key="row.currency"
-                  class="text-[11px] flex items-center "
+                  class="text-[11px] flex items-center"
                 >
                   <Transition v-bind="metricSwitchTransitionProps">
                     <div :key="`remaining-value-${exchangeRateBaseCurrency}`" class="flex-1 flex justify-between" :style="getMetricSwitchStyle(index)">
@@ -418,13 +434,13 @@ onMounted(async () => {
           >
             <Transition v-bind="metricSwitchTransitionProps">
               <div
-                :key="`traffic-${summaryTransitionKey}`" class="flex items-baseline gap-1 tabular-nums"
+                :key="`traffic-${summaryTransitionKey}`" class="flex min-w-0 items-baseline gap-1 tabular-nums"
                 :style="getMetricSwitchStyle(3)"
               >
-                <span class="inline-block text-base md:text-2xl font-bold leading-none tracking-tight">
+                <span class="truncate font-bold leading-none tracking-tight" :class="metricValueSizeClass">
                   {{ totalTrafficTooltip.value }}
                 </span>
-                <span class="inline-block text-[11px] md:text-xs font-medium text-muted-foreground">
+                <span class="shrink-0 text-[11px] md:text-xs font-medium text-muted-foreground">
                   {{ totalTrafficTooltip.unit }}
                 </span>
               </div>
@@ -452,12 +468,12 @@ onMounted(async () => {
           </div>
           <Transition v-bind="metricSwitchTransitionProps">
             <div
-              :key="`speed-up-${summaryTransitionKey}`" class="flex items-baseline gap-1 tabular-nums"
+              :key="`speed-up-${summaryTransitionKey}`" class="flex min-w-0 items-baseline gap-1 tabular-nums"
               :style="getMetricSwitchStyle(4)"
             >
-              <span class="text-base md:text-2xl font-bold leading-none tracking-tight">{{ formattedSpeedUp.value
+              <span class="truncate font-bold leading-none tracking-tight" :class="metricValueSizeClass">{{ formattedSpeedUp.value
               }}</span>
-              <span class="text-[11px] md:text-xs font-medium text-muted-foreground">{{ formattedSpeedUp.unit }}</span>
+              <span class="shrink-0 text-[11px] md:text-xs font-medium text-muted-foreground">{{ formattedSpeedUp.unit }}</span>
             </div>
           </Transition>
         </div>
@@ -481,13 +497,13 @@ onMounted(async () => {
           </div>
           <Transition v-bind="metricSwitchTransitionProps">
             <div
-              :key="`speed-down-${summaryTransitionKey}`" class="flex items-baseline gap-1 tabular-nums"
+              :key="`speed-down-${summaryTransitionKey}`" class="flex min-w-0 items-baseline gap-1 tabular-nums"
               :style="getMetricSwitchStyle(5)"
             >
-              <span class="text-base md:text-2xl font-bold leading-none tracking-tight">
+              <span class="truncate font-bold leading-none tracking-tight" :class="metricValueSizeClass">
                 {{ formattedSpeedDown.value }}
               </span>
-              <span class="text-[11px] md:text-xs font-medium text-muted-foreground">{{ formattedSpeedDown.unit
+              <span class="shrink-0 text-[11px] md:text-xs font-medium text-muted-foreground">{{ formattedSpeedDown.unit
               }}</span>
             </div>
           </Transition>

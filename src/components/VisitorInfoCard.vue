@@ -583,18 +583,18 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 bottom-2.5 z-30 flex justify-center">
+  <div class="pointer-events-none fixed inset-x-0 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-3">
     <div
       ref="cardRef"
       role="button"
       tabindex="0"
       :aria-expanded="expand"
       aria-label="展开或收起访客信息"
-      class="pointer-events-auto cursor-pointer p-1.5 px-3 shadow-[-1px_-1px_0_var(--background),0_0_16px_rgba(0,0,0,0.05)] bg-background/30 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="pointer-events-auto relative max-w-full cursor-pointer overflow-hidden p-1.5 px-3 shadow-[-1px_-1px_0_var(--background),0_0_16px_rgba(0,0,0,0.06)] bg-background/45 backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :class="[
         !appStore.disablePageAnimation && 'transition-[border-radius,transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
         expand
-          ? 'rounded-lg -translate-y-1 bg-background/38 shadow-[-1px_-1px_0_var(--background),0_10px_28px_rgba(0,0,0,0.08)]'
+          ? 'rounded-lg -translate-y-1 bg-background/58 shadow-[-1px_-1px_0_var(--background),0_10px_28px_rgba(0,0,0,0.1)]'
           : 'rounded-xl',
       ]"
       @click="expand = !expand"
@@ -605,7 +605,7 @@ onMounted(async () => {
         :css="!appStore.disablePageAnimation"
         tag="div"
         name="visitor-pill"
-        class="transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        class="relative transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         :class="[expand ? 'grid grid-cols-2 items-start justify-start gap-x-3 gap-y-2' : 'flex flex-nowrap items-center justify-center gap-x-3 gap-y-1']"
       >
         <div
@@ -619,7 +619,7 @@ onMounted(async () => {
           >
           <div
             v-else
-            class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-emerald-500/10 text-emerald-600"
+            class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
           >
             <Icon :icon="item.icon" :width="14" :height="14" />
           </div>
@@ -628,7 +628,7 @@ onMounted(async () => {
             :class="[expand || !index ? 'block opacity-100 translate-y-0' : 'hidden md:block md:opacity-100', !expand && index ? 'md:translate-y-0' : '']"
           >
             <div v-if="loading" class="h-2 w-15 rounded-full bg-muted/70" :class="!appStore.disablePageAnimation && 'animate-pulse'" />
-            <p v-else class="max-w-30 truncate text-xs font-medium text-muted-foreground sm:max-w-50">
+            <p v-else class="max-w-30 truncate text-xs font-medium text-foreground/80 sm:max-w-50">
               {{ item.value }}
             </p>
           </div>

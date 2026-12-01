@@ -272,11 +272,11 @@ onMounted(async () => {
       >
         <div v-if="onlineServers > 0" class="flex items-center gap-1">
           <span class="inline-block size-1.5 rounded-full bg-green-600" :class="!appStore.disablePageAnimation && 'animate-pulse'" />
-          <span class="text-green-600">{{ onlineServers }}</span>
+          <span class="text-green-600 dark:text-green-400">{{ onlineServers }}</span>
         </div>
         <div v-if="offlineServers > 0" class="flex items-center gap-1">
           <span class="inline-block size-1.5 rounded-full bg-yellow-600" :class="!appStore.disablePageAnimation && 'animate-pulse'" />
-          <span class="text-yellow-600">{{ offlineServers }}</span>
+          <span class="text-yellow-600 dark:text-yellow-400">{{ offlineServers }}</span>
         </div>
       </div>
 

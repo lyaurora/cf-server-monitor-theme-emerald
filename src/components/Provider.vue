@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useDark } from '@vueuse/core'
+import { useDark, useEventListener } from '@vueuse/core'
 import { ConfigProvider } from 'reka-ui'
-import { computed, provide, ref, watch } from 'vue'
+import { computed, onMounted, provide, ref, watch } from 'vue'
 import { BackTop } from '@/components/ui/back-top'
 import { useAppStore } from '@/stores/app'
 
@@ -11,6 +11,13 @@ const compensateScrollbar = !CSS.supports('scrollbar-gutter', 'stable')
 
 const isScrolled = ref(false)
 provide('isScrolled', isScrolled)
+
+function updateScrolledState() {
+  isScrolled.value = window.scrollY > 1
+}
+
+useEventListener(window, 'scroll', updateScrolledState, { passive: true })
+onMounted(updateScrolledState)
 
 useDark({
   storageRef: computed(() => appStore.isDark ? 'dark' : 'light'),
@@ -36,6 +43,6 @@ watch(
 <template>
   <ConfigProvider :scroll-body="compensateScrollbar">
     <slot />
-    <BackTop :visibility-height="1" @scrolled="isScrolled = $event" />
+    <BackTop :visibility-height="320" />
   </ConfigProvider>
 </template>
