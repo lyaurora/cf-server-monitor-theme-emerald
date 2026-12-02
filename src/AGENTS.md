@@ -29,8 +29,10 @@ Never invent ad-hoc values like `z-[9999]`. Stick to the established hierarchy:
 - `z-10`: sticky `Header` (`<header>`) and `Spinner` overlay.
 - `z-20`: `LoadingCover`, `BackTop`, non-teleported `DataTooltip`, `NodeGeneralCards` finance popover.
 - `z-30`: `VisitorInfoCard` floating bottom bar.
-- `z-50`: `DialogOverlay`, `DialogContent`, `DropdownMenuContent`, Turnstile overlay.
+- `z-50`: `DialogOverlay`, `DialogContent`, `ThemeSettingsPanel`, `DropdownMenuContent`.
 - `z-[60]`: teleported `DataTooltip` (`placement="cursor"`), ensuring tooltips inside dialogs render above `DialogContent`.
+- `z-[65]`: `Turnstile` verification overlay (`pointer-events-auto`, above open dialogs/settings panel).
+- `z-[70]`: teleported `Toaster` (`Sonner.vue`, with `pointer-events: auto` on toasts; dialogs ignore `[data-sonner-toaster]` and `[data-turnstile-overlay]` in `interactOutside`).
 
 ### 3. `DataTooltip` Clipping & Contrast Rules
 
@@ -57,7 +59,7 @@ Never invent ad-hoc values like `z-[9999]`. Stick to the established hierarchy:
 - `InstanceDetail` multi-column info grids must collapse to `grid-cols-1` on narrow mobile screens so long strings (`kernel_version`, CPU/GPU names) do not shatter into cramped columns.
 - `DialogTitle` must reserve right padding (`pr-8`) to clear the absolute `DialogClose` button.
 - Numeric readouts must use `tabular-nums`; formatted byte sizes across all views and charts must pass `appStore.byteDecimals`.
-- Small (`12px`) inline Tabler icons next to `10px–14px` numeric/uppercase/CJK rows should use inline baseline alignment (`inline-block align-[-0.14em..-0.2em]` inside the text/truncate container with no extra newline space) rather than `flex items-center`, so the icon anchors to each OS/tablet font's true baseline instead of line-box center (do not use `text-box-trim` with `.truncate` / `overflow-hidden`, which clips CJK strokes).
+- Small inline Tabler icons next to `10px–14px` numeric/uppercase/CJK text or button labels must use the shared `.inline-icon` utility class from `src/styles/main.css` (`1.12em × 1.12em`, `vertical-align: -0.21em`, placed inside the text/truncate container with no extra newline space and no fixed `width`/`height`/`size-*` override) rather than `flex items-center` or ad-hoc `align-[-0.xxem]` offsets, so the icon scales proportionally with the font size and anchors cleanly to each OS font's real baseline (do not use `text-box-trim` with `.truncate` / `overflow-hidden`, which clips CJK strokes).
 
 ### 7. Charts (`LoadChart.vue` & `PingChart.vue`)
 
