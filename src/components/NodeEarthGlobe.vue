@@ -557,10 +557,10 @@ function formatRate(bytesPerSec: number): string {
         >
         <div class="relative z-2 bg-background/60 rounded py-0.5 px-1 text-xs zoom-80 items-start justify-center text-nowrap">
           <div class="text-green-600 dark:text-green-400">
-            <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" />{{ formatRate(rateFor(cluster.code).up) }}
+            <Icon icon="tabler:chevron-up" class="inline-icon mr-0.5" />{{ formatRate(rateFor(cluster.code).up) }}
           </div>
           <div class="text-blue-600 dark:text-blue-400">
-            <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" />{{ formatRate(rateFor(cluster.code).down) }}
+            <Icon icon="tabler:chevron-down" class="inline-icon mr-0.5" />{{ formatRate(rateFor(cluster.code).down) }}
           </div>
         </div>
       </div>

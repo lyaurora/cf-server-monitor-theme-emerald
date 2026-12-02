@@ -215,10 +215,10 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
             </div>
             <template #content>
               <span class="block whitespace-nowrap leading-4 tabular-nums">
-                <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-0.5 inline-block align-[-0.2em]" />{{ formatBytes(node.net_monthly_up ?? 0) }}
+                <Icon icon="tabler:chevron-up" class="inline-icon mr-0.5" />{{ formatBytes(node.net_monthly_up ?? 0) }}
               </span>
               <span class="block whitespace-nowrap leading-4 tabular-nums">
-                <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-0.5 inline-block align-[-0.2em]" />{{ formatBytes(node.net_monthly_down ?? 0) }}
+                <Icon icon="tabler:chevron-down" class="inline-icon mr-0.5" />{{ formatBytes(node.net_monthly_down ?? 0) }}
               </span>
             </template>
           </DataTooltip>
@@ -228,10 +228,10 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
         <div v-else-if="col.key === 'rate'" class="tabular-nums" :class="[!node.online && 'blur-sm opacity-30']">
           <div class="text-[10px] leading-4 flex flex-col">
             <span class="truncate text-emerald-600 dark:text-emerald-400">
-              <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.2em]" />{{ formatBytesPerSecond(node.net_out ?? 0) }}
+              <Icon icon="tabler:chevron-up" class="inline-icon mr-1" />{{ formatBytesPerSecond(node.net_out ?? 0) }}
             </span>
             <span class="truncate text-blue-600 dark:text-blue-400">
-              <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.2em]" />{{ formatBytesPerSecond(node.net_in ?? 0) }}
+              <Icon icon="tabler:chevron-down" class="inline-icon mr-1" />{{ formatBytesPerSecond(node.net_in ?? 0) }}
             </span>
           </div>
         </div>

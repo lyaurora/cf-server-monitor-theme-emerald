@@ -1048,10 +1048,10 @@ onBeforeUnmount(() => fetchRequestId++)
               <span class="text-base font-bold">网络</span>
               <div class="text-xs flex gap-2 items-baseline tabular-nums">
                 <span>
-                  <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" /><template v-if="latestFormatted.netOut">{{ latestFormatted.netOut.value }} {{ latestFormatted.netOut.unit }}/s</template><template v-else>-</template>
+                  <Icon icon="tabler:chevron-up" class="inline-icon mr-0.5" /><template v-if="latestFormatted.netOut">{{ latestFormatted.netOut.value }} {{ latestFormatted.netOut.unit }}/s</template><template v-else>-</template>
                 </span>
                 <span>
-                  <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-0.5 inline-block align-[-0.14em]" /><template v-if="latestFormatted.netIn">{{ latestFormatted.netIn.value }} {{ latestFormatted.netIn.unit }}/s</template><template v-else>-</template>
+                  <Icon icon="tabler:chevron-down" class="inline-icon mr-0.5" /><template v-if="latestFormatted.netIn">{{ latestFormatted.netIn.value }} {{ latestFormatted.netIn.unit }}/s</template><template v-else>-</template>
                 </span>
               </div>
             </div>

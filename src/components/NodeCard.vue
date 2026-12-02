@@ -208,10 +208,10 @@ function openPingDialog() {
                 <div class="flex items-center justify-between gap-3 whitespace-nowrap tabular-nums">
                   <div class="text-[11px] leading-4 flex flex-col">
                     <div>
-                      <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_monthly_up ?? 0) }}
+                      <Icon icon="tabler:chevron-up" class="inline-icon mr-1" />{{ formatBytes(props.node.net_monthly_up ?? 0) }}
                     </div>
                     <div>
-                      <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_monthly_down ?? 0) }}
+                      <Icon icon="tabler:chevron-down" class="inline-icon mr-1" />{{ formatBytes(props.node.net_monthly_down ?? 0) }}
                     </div>
                   </div>
                 </div>
@@ -237,28 +237,28 @@ function openPingDialog() {
             <div class="grid gap-2 leading-4 tabular-nums" :class="middleStatsGridClass">
               <div class="flex min-w-0 flex-col gap-1">
                 <div class="truncate text-green-600 dark:text-green-400">
-                  <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytesPerSecond(props.node.net_out ?? 0) }}
+                  <Icon icon="tabler:chevron-up" class="inline-icon mr-1" />{{ formatBytesPerSecond(props.node.net_out ?? 0) }}
                 </div>
                 <div class="truncate text-blue-600 dark:text-blue-400">
-                  <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytesPerSecond(props.node.net_in ?? 0) }}
+                  <Icon icon="tabler:chevron-down" class="inline-icon mr-1" />{{ formatBytesPerSecond(props.node.net_in ?? 0) }}
                 </div>
               </div>
               <div v-if="node.showTraffic !== false" class="flex min-w-0 flex-col gap-1">
                 <div class="truncate">
-                  <Icon icon="tabler:upload" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_total_up ?? 0) }}
+                  <Icon icon="tabler:upload" class="inline-icon mr-1" />{{ formatBytes(props.node.net_total_up ?? 0) }}
                 </div>
                 <div class="truncate">
-                  <Icon icon="tabler:download" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ formatBytes(props.node.net_total_down ?? 0) }}
+                  <Icon icon="tabler:download" class="inline-icon mr-1" />{{ formatBytes(props.node.net_total_down ?? 0) }}
                 </div>
               </div>
               <div v-if="node.showPrice !== false || node.showExpire !== false" class="flex min-w-0 flex-col gap-1">
                 <DataTooltip v-if="node.showExpire !== false" placement="top" :content="expiredDate" :disabled="!expiredDate" class="block min-w-0" content-class="whitespace-nowrap">
                   <div class="truncate" :class="remainingTimeTagClass">
-                    <Icon icon="tabler:calendar-stats" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ expiryText }}
+                    <Icon icon="tabler:calendar-stats" class="inline-icon mr-1" />{{ expiryText }}
                   </div>
                 </DataTooltip>
                 <div v-if="node.showPrice !== false" class="truncate">
-                  <Icon icon="tabler:coins" width="12" height="12" class="mr-1 inline-block align-[-0.16em]" />{{ planText }}
+                  <Icon icon="tabler:coins" class="inline-icon mr-1" />{{ planText }}
                 </div>
               </div>
             </div>

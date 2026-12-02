@@ -152,4 +152,12 @@
     align-items: center;
     justify-content: center;
   }
+
+  .inline-icon {
+    display: inline-block;
+    width: 1.12em;
+    height: 1.12em;
+    vertical-align: -0.21em;
+    flex-shrink: 0;
+  }
 }

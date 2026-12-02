@@ -546,10 +546,10 @@ const trafficProgressBgClass = computed(() => {
               </div>
               <span class="text-xs sm:text-sm break-all flex flex-row flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <span>
-                  <Icon icon="tabler:chevron-up" width="12" height="12" class="mr-1 inline-block align-[-0.12em] text-green-600 dark:text-green-400" />{{ formatBytesPerSecond(data?.net_out ?? 0) }}
+                  <Icon icon="tabler:chevron-up" class="inline-icon mr-1 text-green-600 dark:text-green-400" />{{ formatBytesPerSecond(data?.net_out ?? 0) }}
                 </span>
                 <span>
-                  <Icon icon="tabler:chevron-down" width="12" height="12" class="mr-1 inline-block align-[-0.12em] text-blue-600 dark:text-blue-400" />{{ formatBytesPerSecond(data?.net_in ?? 0) }}
+                  <Icon icon="tabler:chevron-down" class="inline-icon mr-1 text-blue-600 dark:text-blue-400" />{{ formatBytesPerSecond(data?.net_in ?? 0) }}
                 </span>
               </span>
             </div>
