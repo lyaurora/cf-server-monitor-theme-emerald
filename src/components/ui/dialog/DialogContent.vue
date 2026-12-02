@@ -24,6 +24,14 @@ const emits = defineEmits<DialogContentEmits>()
 
 const delegatedProps = reactiveOmit(props, 'class', 'overlayClass', 'showClose')
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+
+function handleInteractOutside(event: Event) {
+  const target = event.target instanceof Element
+    ? event.target
+    : null
+  if (target?.closest('[data-sonner-toaster], [data-turnstile-overlay]'))
+    event.preventDefault()
+}
 </script>
 
 <template>
@@ -40,6 +48,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         'fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-popover p-4 text-popover-foreground shadow-xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 focus:outline-none',
         props.class,
       )"
+      @interact-outside="handleInteractOutside"
     >
       <slot />
       <DialogClose

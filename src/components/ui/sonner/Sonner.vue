@@ -10,39 +10,49 @@ const props = defineProps<ToasterProps>()
 </script>
 
 <template>
-  <Sonner
-    :class="cn('toaster group', props.class)" :style="{
-      '--normal-bg': 'var(--popover)',
-      '--normal-text': 'var(--popover-foreground)',
-      '--normal-border': 'var(--border)',
-      '--border-radius': 'var(--radius)',
-    }" v-bind="props"
-  >
-    <template #success-icon>
-      <Icon icon="lucide:circle-check" class="size-4" />
-    </template>
-    <template #info-icon>
-      <Icon icon="lucide:info" class="size-4" />
-    </template>
-    <template #warning-icon>
-      <Icon icon="lucide:triangle-alert" class="size-4" />
-    </template>
-    <template #error-icon>
-      <Icon icon="lucide:octagon-x" class="size-4" />
-    </template>
-    <template #loading-icon>
-      <div>
-        <Icon icon="lucide:loader-2" class="size-4 animate-spin" />
-      </div>
-    </template>
-    <template #close-icon>
-      <Icon icon="lucide:x" class="size-4" />
-    </template>
-  </Sonner>
+  <Teleport to="body">
+    <Sonner
+      :class="cn('toaster group', props.class)" :style="{
+        '--normal-bg': 'var(--popover)',
+        '--normal-text': 'var(--popover-foreground)',
+        '--normal-border': 'var(--border)',
+        '--border-radius': 'var(--radius)',
+      }" v-bind="props"
+    >
+      <template #success-icon>
+        <Icon icon="lucide:circle-check" class="size-4" />
+      </template>
+      <template #info-icon>
+        <Icon icon="lucide:info" class="size-4" />
+      </template>
+      <template #warning-icon>
+        <Icon icon="lucide:triangle-alert" class="size-4" />
+      </template>
+      <template #error-icon>
+        <Icon icon="lucide:octagon-x" class="size-4" />
+      </template>
+      <template #loading-icon>
+        <div>
+          <Icon icon="lucide:loader-2" class="size-4 animate-spin" />
+        </div>
+      </template>
+      <template #close-icon>
+        <Icon icon="lucide:x" class="size-4" />
+      </template>
+    </Sonner>
+  </Teleport>
 </template>
 
 <style>
 @reference '../../../styles/main.css';
+
+.toaster[data-sonner-toaster] {
+  z-index: 70;
+}
+
+.toaster[data-sonner-toaster] [data-sonner-toast]:not([data-visible='false']) {
+  pointer-events: auto;
+}
 
 .toaster[data-sonner-toaster] .connection-notice {
   @apply gap-3 rounded-md border-0 bg-background/50 pr-10 text-foreground shadow-[0_0_20px,0_0_0_1px] shadow-emerald-600/10 backdrop-blur-lg;

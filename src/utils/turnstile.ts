@@ -67,7 +67,8 @@ async function requestTurnstileTokenOnce(siteKey: string): Promise<string> {
   const api = await loadTurnstile()
   return new Promise((resolve, reject) => {
     const overlay = document.createElement('div')
-    overlay.className = 'fixed inset-0 z-50 grid place-items-center bg-background/90 px-4 backdrop-blur-md'
+    overlay.dataset.turnstileOverlay = 'true'
+    overlay.className = 'fixed inset-0 z-[65] pointer-events-auto grid place-items-center bg-background/90 px-4 backdrop-blur-md'
     overlay.innerHTML = `
       <div class="w-full max-w-sm rounded-md border border-emerald-600/15 bg-background p-5 shadow-2xl">
         <div class="mb-1 text-base font-semibold">访问验证</div>
