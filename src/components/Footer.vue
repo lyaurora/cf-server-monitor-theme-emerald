@@ -24,8 +24,8 @@ onMounted(async () => {
 
 const formattedServerVersion = computed(() => serverVersion.value?.version ?? null)
 
-const showIcp = computed(() => appStore.icpEnabled && appStore.icpNumber)
-const showPolice = computed(() => appStore.policeEnabled && appStore.policeNumber)
+const showIcp = computed(() => appStore.icpEnabled && Boolean(appStore.icpNumber.trim()))
+const showPolice = computed(() => appStore.policeEnabled && Boolean(appStore.policeNumber.trim()))
 const showFiling = computed(() => showIcp.value || showPolice.value)
 </script>
 

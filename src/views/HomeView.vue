@@ -167,9 +167,9 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
 
 <template>
   <div class="home-view">
-    <div v-if="appStore.alertEnabled && appStore.alertContent" class="alert px-4">
+    <div v-if="appStore.alertEnabled && appStore.alertContent.trim()" class="alert px-4">
       <Alert :class="pickSurfaceClass('border-none bg-background rounded-md', 'border-none bg-background/60 backdrop-blur-xs rounded-md')">
-        <AlertTitle v-if="appStore.alertTitle">
+        <AlertTitle v-if="appStore.alertTitle.trim()">
           {{ appStore.alertTitle }}
         </AlertTitle>
         <AlertDescription>

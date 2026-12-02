@@ -264,6 +264,9 @@ export interface ThemeSettings {
   backgroundOverlay: number
 }
 
+export type EditableThemeSettings = Omit<ThemeSettings, 'pingLinesByNode'>
+export type EditableThemeSettingKey = keyof EditableThemeSettings
+
 export interface PublicSettings {
   ping_record_preserve_time: number
   record_preserve_time: number
@@ -347,7 +350,7 @@ function enabled(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'true'
 }
 
-const DEFAULT_THEME_SETTINGS: ThemeSettings = {
+export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   pingLinesByNode: {},
   defaultViewMode: 'card',
   defaultThemeMode: 'auto',
@@ -373,26 +376,82 @@ const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   backgroundOverlay: 0,
 }
 
+export const THEME_SETTING_KEYS = [
+  'defaultThemeMode',
+  'defaultViewMode',
+  'alertEnabled',
+  'alertTitle',
+  'alertContent',
+  'earthViewMode',
+  'visitorInfoCardEnabled',
+  'hideAdminEntryWhenLoggedOut',
+  'disablePageAnimation',
+  'offlineNodesLast',
+  'icpEnabled',
+  'icpNumber',
+  'icpUrl',
+  'policeEnabled',
+  'policeNumber',
+  'policeUrl',
+  'backgroundEnabled',
+  'backgroundType',
+  'lightBackgroundUrl',
+  'darkBackgroundUrl',
+  'backgroundBlur',
+  'backgroundOverlay',
+] as const satisfies readonly EditableThemeSettingKey[]
+
+const THEME_SETTING_KEY_SET = new Set<string>(THEME_SETTING_KEYS)
+
+export function extractEditableThemeSettings(settings: ThemeSettings): EditableThemeSettings {
+  return {
+    defaultThemeMode: settings.defaultThemeMode,
+    defaultViewMode: settings.defaultViewMode,
+    alertEnabled: settings.alertEnabled,
+    alertTitle: settings.alertTitle,
+    alertContent: settings.alertContent,
+    earthViewMode: settings.earthViewMode,
+    visitorInfoCardEnabled: settings.visitorInfoCardEnabled,
+    hideAdminEntryWhenLoggedOut: settings.hideAdminEntryWhenLoggedOut,
+    disablePageAnimation: settings.disablePageAnimation,
+    offlineNodesLast: settings.offlineNodesLast,
+    icpEnabled: settings.icpEnabled,
+    icpNumber: settings.icpNumber,
+    icpUrl: settings.icpUrl,
+    policeEnabled: settings.policeEnabled,
+    policeNumber: settings.policeNumber,
+    policeUrl: settings.policeUrl,
+    backgroundEnabled: settings.backgroundEnabled,
+    backgroundType: settings.backgroundType,
+    lightBackgroundUrl: settings.lightBackgroundUrl,
+    darkBackgroundUrl: settings.darkBackgroundUrl,
+    backgroundBlur: settings.backgroundBlur,
+    backgroundOverlay: settings.backgroundOverlay,
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function themeOptionValues(value: unknown): Record<string, unknown> {
-  if (!isRecord(value))
-    return {}
+const FORBIDDEN_OPTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-  const values: Record<string, unknown> = {}
+function themeOptionValues(value: unknown): Record<string, unknown> {
+  const values = Object.create(null) as Record<string, unknown>
+  if (!isRecord(value))
+    return values
+
   const configuration = value.configuration
   if (Array.isArray(configuration)) {
     for (const item of configuration) {
-      if (!isRecord(item) || typeof item.key !== 'string')
+      if (!isRecord(item) || typeof item.key !== 'string' || FORBIDDEN_OPTION_KEYS.has(item.key))
         continue
       values[item.key] = item.value
     }
   }
 
   for (const [key, optionValue] of Object.entries(value)) {
-    if (key !== 'configuration')
+    if (key !== 'configuration' && !FORBIDDEN_OPTION_KEYS.has(key))
       values[key] = optionValue
   }
   return values
@@ -465,15 +524,34 @@ function hasUnsafeUrlChar(value: string): boolean {
   return false
 }
 
-function themeHttpUrl(value: unknown, fallback: string): string {
-  const text = themeString(value, fallback)
+export function isValidThemeHttpUrl(value: string): boolean {
+  const text = value.trim()
   if (!text || hasUnsafeUrlChar(text) || !EXPLICIT_HTTP_URL_REGEX.test(text))
-    return fallback
+    return false
   try {
     const url = new URL(text)
     return url.protocol === 'http:' || url.protocol === 'https:'
-      ? url.href
-      : fallback
+  }
+  catch {
+    return false
+  }
+}
+
+export function isValidThemeMediaUrl(value: string): boolean {
+  const text = value.trim()
+  if (!text || hasUnsafeUrlChar(text))
+    return false
+  if (SAFE_RELATIVE_MEDIA_URL_REGEX.test(text))
+    return true
+  return isValidThemeHttpUrl(text)
+}
+
+function themeHttpUrl(value: unknown, fallback: string): string {
+  const text = themeString(value, fallback)
+  if (!isValidThemeHttpUrl(text))
+    return fallback
+  try {
+    return new URL(text).href
   }
   catch {
     return fallback
@@ -482,7 +560,7 @@ function themeHttpUrl(value: unknown, fallback: string): string {
 
 function themeMediaUrl(value: unknown, fallback: string): string {
   const text = themeString(value, fallback)
-  if (!text || hasUnsafeUrlChar(text))
+  if (!isValidThemeMediaUrl(text))
     return fallback
   if (SAFE_RELATIVE_MEDIA_URL_REGEX.test(text))
     return text
@@ -490,10 +568,16 @@ function themeMediaUrl(value: unknown, fallback: string): string {
 }
 
 function themeNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' && typeof value !== 'string')
+    return fallback
+  if (typeof value === 'string' && value.trim() === '')
+    return fallback
   const number = Number(value)
-  return Number.isFinite(number) && number >= min && number <= max
-    ? number
-    : fallback
+  if (!Number.isFinite(number) || number < min || number > max)
+    return fallback
+  return number === 0
+    ? 0
+    : number
 }
 
 function themeEnum<T extends string>(value: unknown, fallback: T, values: readonly T[]): T {
@@ -536,6 +620,36 @@ export function adaptThemeOptions(value: unknown, fallbackThemeMode?: ThemeMode)
     backgroundBlur: themeNumber(options.backgroundBlur, DEFAULT_THEME_SETTINGS.backgroundBlur, 0, 100),
     backgroundOverlay: themeNumber(options.backgroundOverlay, DEFAULT_THEME_SETTINGS.backgroundOverlay, -100, 100),
   }
+}
+
+export function parseThemeSettingsImport(raw: string): EditableThemeSettings {
+  const text = raw.trim()
+  if (!text)
+    throw new Error('请输入要导入的 JSON 配置')
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  }
+  catch {
+    throw new Error('JSON 格式无效，请检查语法后重试')
+  }
+
+  if (!isRecord(parsed))
+    throw new Error('导入的配置必须是 JSON 对象')
+
+  const source = isRecord(parsed.theme_options)
+    && !Array.isArray(parsed.configuration)
+    && !THEME_SETTING_KEYS.some(key => Object.hasOwn(parsed, key))
+    ? parsed.theme_options
+    : parsed
+
+  const extracted = themeOptionValues(source)
+  const hasRecognizedKey = THEME_SETTING_KEYS.some(key => Object.hasOwn(extracted, key))
+  if (!hasRecognizedKey)
+    throw new Error('JSON 中未找到可识别的主题配置项')
+
+  return extractEditableThemeSettings(adaptThemeOptions(source))
 }
 
 function finiteNumber(value: unknown): number {
@@ -759,9 +873,10 @@ function isTurnstileManaged403(path: string, data: unknown): boolean {
     return false
   // 管理员接口返回 403 且不包含 Turnstile 标记时通常是权限/登录失效，不清除 Turnstile 会话。
   if (path === '/api/theme_options') {
-    const message = data && typeof data === 'object' && 'error' in data
-      ? String((data as { error: unknown }).error).toLowerCase()
-      : ''
+    const record = isRecord(data)
+      ? data
+      : null
+    const message = `${record?.error ?? ''} ${record?.message ?? ''}`.toLowerCase()
     return message.includes('turnstile')
   }
   return true
@@ -862,8 +977,53 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
   return config
 }
 
+const THEME_OPTIONS_CACHE_TTL_MS = 150_000
+
 // Keep acknowledged edits while other Worker instances can still return cached configuration.
 const savedPingLineEdits = new Map<string, { time: number, lines: string[] }>()
+let lastClearedPingLinesAt: number | null = null
+let lastSavedThemeOptions: { time: number, settings: EditableThemeSettings } | null = null
+
+function pruneThemeOptionsCaches(now = Date.now()): void {
+  for (const [key, edit] of savedPingLineEdits) {
+    if (now - edit.time >= THEME_OPTIONS_CACHE_TTL_MS)
+      savedPingLineEdits.delete(key)
+  }
+  if (lastClearedPingLinesAt !== null && now - lastClearedPingLinesAt >= THEME_OPTIONS_CACHE_TTL_MS)
+    lastClearedPingLinesAt = null
+  if (lastSavedThemeOptions !== null && now - lastSavedThemeOptions.time >= THEME_OPTIONS_CACHE_TTL_MS)
+    lastSavedThemeOptions = null
+}
+
+function stripManagedConfigurationEntries(existing: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...existing }
+  if (Array.isArray(next.configuration)) {
+    const remaining = next.configuration.filter(item =>
+      !(isRecord(item) && typeof item.key === 'string' && THEME_SETTING_KEY_SET.has(item.key)),
+    )
+    if (remaining.length > 0)
+      next.configuration = remaining
+    else
+      delete next.configuration
+  }
+  return next
+}
+
+async function fetchAuthorizedConfigForThemeWrite(): Promise<SiteConfig> {
+  const tokenBeforeConfig = getLocalStorageValue('jwt_token')
+  const config = await request<SiteConfig>('/api/config')
+  if (!config.authorization) {
+    const currentToken = getLocalStorageValue('jwt_token')
+    if (!currentToken || currentToken === tokenBeforeConfig) {
+      if (currentToken)
+        removeLocalStorageValue('jwt_token')
+      cachedSiteConfig = config
+      unauthorizedHandler?.()
+    }
+    throw new Error('请先登录站长账号')
+  }
+  return config
+}
 
 export async function saveNodePingLines(
   uuid: string,
@@ -872,31 +1032,22 @@ export async function saveNodePingLines(
 ): Promise<Record<string, string[]>> {
   if (lines.length > 3 || lines.some(key => !Object.hasOwn(DEFAULT_PING_TASK_NAMES, key)) || new Set(lines).size !== lines.length)
     throw new Error('无效的探针线路')
-  const tokenBeforeConfig = getLocalStorageValue('jwt_token')
-  const config = await request<SiteConfig>('/api/config')
-  if (!config.authorization) {
-    if (tokenBeforeConfig && getLocalStorageValue('jwt_token') === tokenBeforeConfig)
-      removeLocalStorageValue('jwt_token')
-    cachedSiteConfig = config
-    unauthorizedHandler?.()
-    throw new Error('请先登录站长账号')
-  }
+  const config = await fetchAuthorizedConfigForThemeWrite()
   const existing = isRecord(config.theme_options)
     ? config.theme_options
     : {}
   const activeSet = activeNodeUuids
     ? new Set(activeNodeUuids)
     : null
-  const now = Date.now()
-  for (const [key, edit] of savedPingLineEdits) {
-    if (now - edit.time >= 150_000)
-      savedPingLineEdits.delete(key)
-  }
+  pruneThemeOptionsCaches()
   const recentEdits = Object.fromEntries(
     Array.from(savedPingLineEdits, ([key, edit]) => [key, edit.lines]),
   )
+  const basePingLines = lastClearedPingLinesAt !== null
+    ? {}
+    : adaptThemeOptions(existing).pingLinesByNode
   const mergedPingLines: Record<string, string[]> = {
-    ...adaptThemeOptions(existing).pingLinesByNode,
+    ...basePingLines,
     ...recentEdits,
     [uuid]: lines,
   }
@@ -925,7 +1076,13 @@ export async function saveNodePingLines(
   const pingLinesByNode = pruneSet
     ? Object.fromEntries(Object.entries(mergedPingLines).filter(([key]) => pruneSet!.has(key)))
     : mergedPingLines
-  const themeOptions = { ...existing, pingLinesByNode }
+  const themeOptions = lastSavedThemeOptions !== null
+    ? {
+        ...stripManagedConfigurationEntries(existing),
+        ...lastSavedThemeOptions.settings,
+        pingLinesByNode,
+      }
+    : { ...existing, pingLinesByNode }
   const result = await request<{ success: boolean, message?: string }>('/api/theme_options', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -939,6 +1096,80 @@ export async function saveNodePingLines(
   })
   cachedSiteConfig = { ...config, theme_options: themeOptions }
   return normalizePingLinesByNode(pingLinesByNode)
+}
+
+export async function clearNodePingLines(): Promise<Record<string, string[]>> {
+  const config = await fetchAuthorizedConfigForThemeWrite()
+  const existing = isRecord(config.theme_options)
+    ? config.theme_options
+    : {}
+  pruneThemeOptionsCaches()
+  const nextThemeOptions: Record<string, unknown> = lastSavedThemeOptions !== null
+    ? {
+        ...stripManagedConfigurationEntries(existing),
+        ...lastSavedThemeOptions.settings,
+        pingLinesByNode: {},
+      }
+    : {
+        ...existing,
+        pingLinesByNode: {},
+      }
+  const result = await request<{ success: boolean, message?: string }>('/api/theme_options', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme_options: nextThemeOptions }),
+  })
+  if (!result?.success)
+    throw new Error(result?.message || '清空自定义线路失败')
+  savedPingLineEdits.clear()
+  lastClearedPingLinesAt = Date.now()
+  cachedSiteConfig = { ...config, theme_options: nextThemeOptions }
+  return {}
+}
+
+export async function saveThemeSettings(
+  settings: EditableThemeSettings,
+  options?: { clearPingLines?: boolean },
+): Promise<ThemeSettings> {
+  const normalizedEditable = extractEditableThemeSettings(adaptThemeOptions(settings))
+  const config = await fetchAuthorizedConfigForThemeWrite()
+  const existing = isRecord(config.theme_options)
+    ? config.theme_options
+    : {}
+  pruneThemeOptionsCaches()
+  const pingLinesByNode = options?.clearPingLines
+    ? {}
+    : normalizePingLinesByNode({
+        ...(lastClearedPingLinesAt !== null
+          ? {}
+          : adaptThemeOptions(existing).pingLinesByNode),
+        ...Object.fromEntries(
+          Array.from(savedPingLineEdits, ([key, edit]) => [key, edit.lines]),
+        ),
+      })
+  const nextThemeOptions: Record<string, unknown> = {
+    ...stripManagedConfigurationEntries(existing),
+    ...normalizedEditable,
+    pingLinesByNode,
+  }
+  const result = await request<{ success: boolean, message?: string }>('/api/theme_options', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ theme_options: nextThemeOptions }),
+  })
+  if (!result?.success)
+    throw new Error(result?.message || '主题设置保存失败')
+  const savedAt = Date.now()
+  lastSavedThemeOptions = {
+    time: savedAt,
+    settings: normalizedEditable,
+  }
+  if (options?.clearPingLines) {
+    savedPingLineEdits.clear()
+    lastClearedPingLinesAt = savedAt
+  }
+  cachedSiteConfig = { ...config, theme_options: nextThemeOptions }
+  return adaptThemeOptions(nextThemeOptions)
 }
 
 export interface AdaptedServerBilling {

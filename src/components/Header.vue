@@ -1,21 +1,48 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
-import { computed, inject, ref } from 'vue'
+import { computed, defineAsyncComponent, inject, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { DataTooltip } from '@/components/ui/data-tooltip'
 import { useAppStore } from '@/stores/app'
 import { buildAdminUrl, getApiAssetUrl } from '@/utils/api'
+import { message } from '@/utils/message'
+
+interface HeaderActionButton {
+  title: string
+  icon: string
+  action: 'toggleTheme' | 'openThemeSettings' | 'jumpToSetting'
+  testId?: string
+}
 
 const appStore = useAppStore()
-
 const isScrolled = inject<ReturnType<typeof ref<boolean>>>('isScrolled', ref(false))
 
 const siteFavicon = ref(getApiAssetUrl('favicon.ico'))
+const hasOpenedSettings = ref(false)
 
-const actionButtons = computed(() => {
-  const buttons = [
+const ThemeSettingsPanel = defineAsyncComponent({
+  loader: () => import('@/components/ThemeSettingsPanel.vue'),
+  onError(_error, _retry, fail) {
+    hasOpenedSettings.value = false
+    appStore.closeSettings(true)
+    message.error('主题设置面板加载失败，请检查网络后重试')
+    fail()
+  },
+})
+
+watch(
+  () => appStore.settingsOpen,
+  (open) => {
+    if (open)
+      hasOpenedSettings.value = true
+  },
+  { immediate: true },
+)
+
+const actionButtons = computed<HeaderActionButton[]>(() => {
+  const buttons: HeaderActionButton[] = [
     {
       title: appStore.themeMode === 'auto'
         ? '自动主题'
@@ -31,6 +58,15 @@ const actionButtons = computed(() => {
     },
   ]
 
+  if (appStore.isLoggedIn) {
+    buttons.push({
+      title: '主题设置',
+      icon: 'tabler:adjustments-horizontal',
+      action: 'openThemeSettings',
+      testId: 'theme-settings-trigger',
+    })
+  }
+
   if (appStore.isLoggedIn || !appStore.hideAdminEntryWhenLoggedOut) {
     buttons.push({
       title: '后台管理',
@@ -41,10 +77,21 @@ const actionButtons = computed(() => {
   return buttons
 })
 
-function handleButtonClick(action: string) {
+function handleButtonClick(action: HeaderActionButton['action']) {
   switch (action) {
     case 'toggleTheme':
       appStore.updateThemeMode()
+      break
+    case 'openThemeSettings':
+      if (appStore.settingsOpen) {
+        if (!appStore.hasUnsavedSettings && !appStore.savingThemeSettings)
+          appStore.closeSettings(true)
+        break
+      }
+      if (!appStore.publicSettings)
+        break
+      hasOpenedSettings.value = true
+      appStore.openSettings()
       break
     case 'jumpToSetting':
       location.href = buildAdminUrl()
@@ -75,11 +122,20 @@ const sitename = computed(() => appStore.publicSettings?.sitename || initialTitl
       </RouterLink>
       <div class="flex items-center gap-2">
         <DataTooltip v-for="button in actionButtons" :key="button.action" :content="button.title" placement="bottom" touch-behavior="passthrough" content-class="right-0 left-auto translate-x-0 whitespace-nowrap text-[11px] px-2">
-          <Button variant="ghost" size="icon-sm" :aria-label="button.title" @click="handleButtonClick(button.action)">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            :data-testid="button.testId"
+            :aria-label="button.title"
+            :aria-expanded="button.action === 'openThemeSettings' ? appStore.settingsOpen : undefined"
+            :class="button.action === 'openThemeSettings' && appStore.settingsOpen ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : ''"
+            @click="handleButtonClick(button.action)"
+          >
             <Icon :icon="button.icon" :width="18" :height="18" />
           </Button>
         </DataTooltip>
       </div>
     </div>
   </header>
+  <ThemeSettingsPanel v-if="appStore.isLoggedIn && hasOpenedSettings" />
 </template>
