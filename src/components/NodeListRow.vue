@@ -45,6 +45,12 @@ const formatBytesPerSecond = (bytes: number) => formatBytesPerSecondWithConfig(b
 const formatUptime = (seconds: number) => formatUptimeWithFormat(seconds, 'hour')
 
 const flagSrc = computed(() => getApiAssetUrl(`flags/${getRegionCode(props.node.region).toLowerCase()}.svg`))
+const cpuCores = computed(() => {
+  const cores = Number(props.node.cpu_cores)
+  return Number.isFinite(cores) && cores > 0
+    ? Math.round(cores)
+    : 0
+})
 const memPercentage = computed(() => (props.node.ram ?? 0) / (props.node.mem_total || 1) * 100)
 const diskPercentage = computed(() => (props.node.disk ?? 0) / (props.node.disk_total || 1) * 100)
 const trafficUsed = computed(() => getTrafficUsed(props.node))
@@ -139,10 +145,11 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
         <div v-else-if="col.key === 'cpu'" class="group tabular-nums" :class="[!node.online && 'blur-sm opacity-30']">
           <div class="space-y-1">
             <div class="text-[10px] text-muted-foreground truncate">
-              <span class="inline group-hover:hidden">
-                {{ (node.cpu ?? 0).toFixed(1) }}%
+              <span class="flex items-center justify-between gap-1 group-hover:hidden">
+                <span class="shrink-0">{{ (node.cpu ?? 0).toFixed(1) }}%</span>
+                <span v-if="cpuCores > 0" class="min-w-0 truncate">{{ cpuCores }}核</span>
               </span>
-              <span class="hidden group-hover:inline">
+              <span class="hidden truncate group-hover:block">
                 {{ (node.load ?? 0).toFixed(2) }}, {{ (node.load5 ?? 0).toFixed(2) }}, {{ (node.load15 ?? 0).toFixed(2) }}
               </span>
             </div>
