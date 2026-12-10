@@ -142,9 +142,9 @@ function openPingDialog() {
         <div class="gap-x-3 gap-y-1 grid grid-cols-2 tabular-nums" :class="!props.node.online && 'opacity-50'">
           <!-- CPU -->
           <div class="flex flex-col gap-1">
-            <div class="w-full text-xs flex flex-row items-baseline justify-between gap-1">
+            <div class="w-full text-xs flex flex-row items-center justify-between gap-1">
               <span class="min-w-0 truncate text-muted-foreground">
-                CPU<span v-if="cpuCores > 0" class="ml-1 text-[11px] leading-none">· {{ cpuCores }}核</span>
+                CPU<template v-if="cpuCores > 0"><span class="mx-0.5" aria-hidden="true">·</span>{{ cpuCores }}核</template>
               </span>
               <span class="shrink-0">{{ (props.node.cpu ?? 0).toFixed(1) }}%</span>
             </div>
