@@ -1,9 +1,19 @@
 <script setup lang="ts">
+import type { AcceptableValue } from 'reka-ui'
 import type { NodeData } from '@/stores/nodes'
 import type { CurrencyCode } from '@/utils/financeHelper'
 import { Icon } from '@iconify/vue'
 import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineAsyncComponent, onMounted, ref, useId } from 'vue'
+import {
+  DropdownMenuContent,
+  DropdownMenuItemIndicator,
+  DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+} from 'reka-ui'
+import { computed, defineAsyncComponent, onMounted, ref, useId, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { CardX } from '@/components/ui/card-x'
 import { DataTooltip } from '@/components/ui/data-tooltip'
@@ -41,21 +51,37 @@ const metricSwitchTransitionProps = computed(() => ({
 }))
 
 const openFinanceCard = ref(false)
+const currencyMenuOpen = ref(false)
 const financeWrapperRef = ref<HTMLElement | null>(null)
 const financeTriggerId = useId()
 const financePanelId = useId()
+const currentCurrencySymbol = computed(() => getCurrencyOptionSymbol(exchangeRateBaseCurrency.value))
+
+function getCurrencyOptionSymbol(currency: CurrencyCode): string {
+  return currency === 'JPY'
+    ? '¥'
+    : financeHelper.CURRENCY_SYMBOLS[currency]
+}
+
+watch(openFinanceCard, (open) => {
+  if (!open)
+    currencyMenuOpen.value = false
+})
 
 onClickOutside(financeWrapperRef, () => {
   if (openFinanceCard.value)
     openFinanceCard.value = false
+}, {
+  ignore: ['[data-finance-currency-menu]'],
 })
 
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && openFinanceCard.value)
+  if (event.key === 'Escape' && openFinanceCard.value && !currencyMenuOpen.value)
     closeFinanceCard()
 })
 
 function closeFinanceCard() {
+  currencyMenuOpen.value = false
   openFinanceCard.value = false
   document.getElementById(financeTriggerId)?.focus()
 }
@@ -66,10 +92,14 @@ function getMetricSwitchStyle(index: number): Record<string, string> {
   }
 }
 
-function setExchangeRateBaseCurrency(event: Event): void {
-  const target = event.target as HTMLSelectElement
-  exchangeRateBaseCurrency.value = financeHelper.normalizeCurrency(target.value)
-  financeHelper.setStoredFinanceCurrency(exchangeRateBaseCurrency.value)
+function setExchangeRateBaseCurrency(currency: AcceptableValue): void {
+  if (typeof currency !== 'string')
+    return
+  const next = financeHelper.normalizeCurrency(currency)
+  if (next === exchangeRateBaseCurrency.value)
+    return
+  exchangeRateBaseCurrency.value = next
+  financeHelper.setStoredFinanceCurrency(next)
 }
 
 const totalSpeed = computed(() => {
@@ -378,15 +408,55 @@ onMounted(async () => {
                 <div class="flex items-center gap-1 text-xs font-medium tracking-wider text-muted-foreground">
                   今日汇率
                 </div>
-                <select
-                  :value="exchangeRateBaseCurrency"
-                  class="shrink-0 rounded-sm border border-border/70 bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus:text-foreground"
-                  aria-label="切换汇率基准币种" @change="setExchangeRateBaseCurrency"
-                >
-                  <option v-for="currency in financeRateCurrencies" :key="currency" :value="currency">
-                    {{ currency }}
-                  </option>
-                </select>
+                <DropdownMenuRoot v-model:open="currencyMenuOpen" :modal="false">
+                  <DropdownMenuTrigger as-child>
+                    <button
+                      type="button"
+                      class="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-md border border-border/70 bg-background/70 px-2 text-[11px] leading-none font-medium text-foreground/85 shadow-2xs outline-none transition-colors hover:border-emerald-500/40 hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-emerald-500/45 data-[state=open]:text-foreground dark:bg-white/[0.05] dark:hover:bg-white/[0.1]"
+                      :aria-label="`切换汇率基准币种，当前 ${exchangeRateBaseCurrency}`"
+                    >
+                      <span class="whitespace-nowrap tabular-nums"><span class="mr-1 text-[10px] text-muted-foreground">{{ currentCurrencySymbol }}</span>{{ exchangeRateBaseCurrency }}<Icon :icon="currencyMenuOpen ? 'tabler:chevron-up' : 'tabler:chevron-down'" class="inline-icon ml-1 text-muted-foreground" aria-hidden="true" /></span>
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent
+                      data-finance-currency-menu
+                      align="end"
+                      :side-offset="4"
+                      :collision-padding="8"
+                      class="z-50 min-w-32 overflow-hidden rounded-md border border-border/80 p-1 text-xs text-popover-foreground shadow-md"
+                      :class="[
+                        pickSurfaceClass('bg-popover', 'bg-popover/90 backdrop-blur-xl'),
+                        !appStore.disablePageAnimation && 'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:zoom-in-95',
+                      ]"
+                    >
+                      <DropdownMenuRadioGroup
+                        :model-value="exchangeRateBaseCurrency"
+                        @update:model-value="setExchangeRateBaseCurrency"
+                      >
+                        <DropdownMenuRadioItem
+                          v-for="currency in financeRateCurrencies" :key="currency"
+                          :value="currency"
+                          :text-value="currency"
+                          class="flex cursor-pointer items-center justify-between gap-3 rounded px-2 py-1.5 outline-none tabular-nums data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                          :class="currency === exchangeRateBaseCurrency && 'bg-accent font-medium'"
+                        >
+                          <span class="flex items-center gap-1.5">
+                            <span class="inline-block w-7 text-[10.5px] text-muted-foreground">{{ getCurrencyOptionSymbol(currency) }}</span>
+                            <span>{{ currency }}</span>
+                          </span>
+                          <DropdownMenuItemIndicator class="inline-flex items-center">
+                            <Icon
+                              icon="tabler:check"
+                              class="size-3.5 text-emerald-600 dark:text-emerald-400"
+                              aria-hidden="true"
+                            />
+                          </DropdownMenuItemIndicator>
+                        </DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuRoot>
               </div>
               <div class="grid grid-cols-2 gap-y-1 gap-x-4 tabular-nums">
                 <div
