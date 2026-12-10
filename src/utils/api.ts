@@ -1423,11 +1423,12 @@ function trafficLimitType(value: unknown): TrafficLimitType {
 }
 
 function pingEntry(name: string, latency: unknown, loss: unknown): NodeStatusPing {
-  const lossValue = nullableNumber(loss) ?? Number.NaN
-  // Keep explicit timeouts distinct from absent/disabled probe fields.
-  const latest = latency === null || lossValue === 100
+  const lossValue = parseValidLoss(loss) ?? Number.NaN
+  const parsedLatency = nullableNumber(latency)
+  // Keep explicit timeouts distinct from absent/disabled probe fields; normalize any negative latency to -1.
+  const latest = latency === null || lossValue === 100 || (parsedLatency !== null && parsedLatency < 0)
     ? -1
-    : nullableNumber(latency) ?? Number.NaN
+    : parsedLatency ?? Number.NaN
   return { name, latest, loss: lossValue }
 }
 
@@ -1496,6 +1497,13 @@ function isPingFieldPresent(value: unknown): boolean {
   return value === null || nullableNumber(value) !== null
 }
 
+function parseValidLoss(value: unknown): number | null {
+  const loss = nullableNumber(value)
+  return loss !== null && loss >= 0 && loss <= 100
+    ? loss
+    : null
+}
+
 function pingFieldPresent(server: CfServer, field: keyof CfServer): boolean {
   return isPingFieldPresent(server[field])
 }
@@ -1516,12 +1524,12 @@ export function mergeServerPingSample(server: Record<string, unknown>, previous:
       : current?.loss
     // Clear opposite-side timeout latch when a partial WS update reports recovery.
     const parsedLatency = nullableNumber(latency)
-    const parsedLoss = nullableNumber(loss)
+    const parsedLoss = parseValidLoss(loss)
     if (hasLatency && !hasLoss && parsedLatency !== null && parsedLatency >= 0 && current?.loss === 100)
       loss = undefined
-    if (!hasLatency && hasLoss && parsedLoss !== null && parsedLoss >= 0 && parsedLoss < 100 && current?.latest === -1)
+    if (!hasLatency && hasLoss && parsedLoss !== null && parsedLoss < 100 && Number.isFinite(current?.latest) && current!.latest < 0)
       latency = undefined
-    const next = isPingFieldPresent(latency) || isPingFieldPresent(loss)
+    const next = isPingFieldPresent(latency) || parsedLoss !== null
       ? pingEntry(pingTaskNames[task.key], latency, loss)
       : undefined
     if (next
@@ -1566,19 +1574,19 @@ function buildPingWindowPoint(
   for (const { key } of PING_TASKS) {
     const rawLatency = pingPoint?.[key]
     const rawLoss = lossPoint?.[key]
-    // false/undefined 表示该时间点未采样或未配置，不能写入空对象截断前点覆盖区间。
-    if (!isPingFieldPresent(rawLatency) && !isPingFieldPresent(rawLoss))
+    const loss = parseValidLoss(rawLoss)
+    // false/undefined（以及 loss 侧 null/超界）表示该时间点未采样或未配置，不能写入空对象截断前点覆盖区间。
+    if (!isPingFieldPresent(rawLatency) && loss === null)
       continue
     const latency = nullableNumber(rawLatency)
-    const loss = nullableNumber(rawLoss)
     const timedOut = rawLatency === null || (latency !== null && latency < 0) || loss === 100
     lines[key] = {
       latency: !timedOut && latency !== null
         ? latency
         : null,
-      loss: loss !== null && loss >= 0 && loss <= 100
+      loss: loss !== null
         ? loss
-        : latency !== null && latency < 0
+        : timedOut
           ? 100
           : null,
       ...(timedOut
@@ -1636,7 +1644,7 @@ export function adaptServer(server: CfServer, sysConfig: SysConfig | undefined =
   const ping: Record<string, NodeStatusPing> = {}
   for (const task of PING_TASKS) {
     const hasCurrentFields = Object.hasOwn(server, task.latencyField) || Object.hasOwn(server, task.lossField)
-    if (pingFieldPresent(server, task.latencyField) || pingFieldPresent(server, task.lossField)
+    if (pingFieldPresent(server, task.latencyField) || parseValidLoss(server[task.lossField]) !== null
       || (!hasCurrentFields && pingWindow?.some(point => point.lines?.[task.key]?.latency != null || point.lines?.[task.key]?.loss != null || point.lines?.[task.key]?.timedOut))) {
       ping[task.key] = pingEntry(
         pingTaskNames[task.key],
@@ -1797,19 +1805,24 @@ export async function fetchPingHistory(uuid: string, hours = 1): Promise<{
       const latencyValue = row[task.latencyField]
       const lossRaw = row[task.lossField]
       const hasLatency = isPingFieldPresent(latencyValue)
-      const hasLoss = isPingFieldPresent(lossRaw)
-      // 保留 null 超时；两端均为 false/缺失时不生成记录。
-      if (!hasLatency && !hasLoss)
+      const rawLoss = parseValidLoss(lossRaw)
+      // 保留 ping null 超时与有效 loss；无延迟且无有效丢包时不生成空记录。
+      if (!hasLatency && rawLoss === null)
         continue
 
       availableTasks.add(task.id)
-      const lossValue = nullableNumber(lossRaw) ?? undefined
       const latency = nullableNumber(latencyValue)
+      const timedOut = rawLoss === 100 || latencyValue === null || (latency !== null && latency < 0)
+      const lossValue = rawLoss !== null
+        ? rawLoss
+        : timedOut
+          ? 100
+          : undefined
       records.push({
         client: uuid,
         task_id: task.id,
         time,
-        value: lossValue === 100 || latencyValue === null
+        value: timedOut
           ? -1
           : latency ?? Number.NaN,
         loss: lossValue,

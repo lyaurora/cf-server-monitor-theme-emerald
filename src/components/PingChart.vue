@@ -343,7 +343,11 @@ function appendRealtimePing(sample: PingSample): void {
 
   const records = Object.entries(sample.ping).flatMap(([key, ping]) => {
     const taskId = Number(Object.keys(PING_TASK_KEYS).find(id => PING_TASK_KEYS[Number(id)] === key))
-    if (!taskId || (!Number.isFinite(ping.latest) && !Number.isFinite(ping.loss)))
+    const hasLatency = Number.isFinite(ping.latest)
+    const validLoss = Number.isFinite(ping.loss) && ping.loss >= 0 && ping.loss <= 100
+      ? ping.loss
+      : undefined
+    if (!taskId || (!hasLatency && validLoss === undefined))
       return []
 
     if (!tasks.value.some(task => task.id === taskId)) {
@@ -355,17 +359,21 @@ function appendRealtimePing(sample: PingSample): void {
         selectedTaskIds.value = [...selectedTaskIds.value, taskId]
     }
 
+    const timedOut = validLoss === 100 || (hasLatency && ping.latest < 0)
+    const loss = validLoss !== undefined
+      ? validLoss
+      : timedOut
+        ? 100
+        : undefined
     return [
       {
         client: props.uuid,
         task_id: taskId,
         time: sample.time,
-        value: ping.loss === 100
+        value: timedOut
           ? -1
           : ping.latest,
-        loss: Number.isFinite(ping.loss)
-          ? ping.loss
-          : undefined,
+        loss,
       },
     ]
   })
@@ -553,8 +561,11 @@ const pingChartOption = computed(() => {
 
         for (const item of sortedParams) {
           const color = colorMap.get(item.taskId) || chartColors[0]!
-          const lossSuffix = item.loss !== undefined && item.loss > 0
-            ? ` (${Number(item.loss.toFixed(1))}% 丢包)`
+          const roundedLoss = item.loss !== undefined
+            ? Math.round(item.loss * 100) / 100
+            : 0
+          const lossSuffix = roundedLoss > 0
+            ? ` (${roundedLoss}% 丢包)`
             : ''
           const valueText = item.timedOut
             ? '超时'

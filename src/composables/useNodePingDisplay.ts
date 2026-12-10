@@ -147,8 +147,8 @@ function getLatencyBarColor(latency: number): string {
 }
 
 function getLossBarColor(loss: number): string {
-  // 按 0.1% 量化，与 Tooltip 展示精度对齐
-  return sampleColorRamp(Math.round(loss * 10) / 10, LOSS_COLOR_STOPS)
+  // 按 0.01% 量化，与卡片展示精度对齐
+  return sampleColorRamp(Math.round(loss * 100) / 100, LOSS_COLOR_STOPS)
 }
 
 const emptyBarsCache = new Map<string, NodePingBar[]>()
@@ -243,7 +243,7 @@ export function useNodePingDisplay(
             : undefined,
           tooltip: `${timeRange} · ${value === null
             ? 'N/A'
-            : `${Number(value.toFixed(1))}%`}`,
+            : `${Number(value.toFixed(2))}%`}`,
         })
       }
     }
@@ -286,7 +286,7 @@ export function useNodePingDisplay(
 
   const lossDisplay = computed(() => avgLoss.value === null
     ? '--'
-    : `${avgLoss.value.toFixed(1)}%`)
+    : `${avgLoss.value.toFixed(2)}%`)
 
   return {
     latencyRenderBars,

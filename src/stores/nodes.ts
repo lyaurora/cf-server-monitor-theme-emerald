@@ -190,12 +190,16 @@ const useNodesStore = defineStore('nodes', () => {
     resyncVersion.value++
   }
 
+  function isValidLoss(value: number): boolean {
+    return Number.isFinite(value) && value >= 0 && value <= 100
+  }
+
   /** 保留真实采样时间，避免把一分钟实测与数分钟窗口桶等权混算。 */
   function recordPingSample(uuid: string, status: NodeStatus): void {
     const sampleTime = Date.parse(status.time)
     if (!Number.isFinite(sampleTime) || sampleTime < historyCutoff())
       return
-    const entries = Object.entries(status.ping ?? {}).filter(([, entry]) => Number.isFinite(entry.latest) || Number.isFinite(entry.loss))
+    const entries = Object.entries(status.ping ?? {}).filter(([, entry]) => Number.isFinite(entry.latest) || isValidLoss(entry.loss))
     if (!entries.length)
       return
     const node = nodesByUuid.value.get(uuid)
@@ -215,17 +219,27 @@ const useNodesStore = defineStore('nodes', () => {
     }
     for (const [key, entry] of entries) {
       const previous = lines[key]
-      const latency = Number.isFinite(entry.latest)
+      const hasLatency = Number.isFinite(entry.latest)
+      const explicitLoss = isValidLoss(entry.loss)
+        ? entry.loss
+        : null
+      const latency = hasLatency
         ? entry.latest >= 0
           ? entry.latest
           : null
         : previous?.latency ?? null
-      const loss = Number.isFinite(entry.loss)
-        ? entry.loss >= 0 && entry.loss <= 100
-          ? entry.loss
-          : null
-        : previous?.loss ?? null
-      const timedOut = (Number.isFinite(entry.latest) && entry.latest < 0) || loss === 100
+      const previousTimedOut = Boolean(previous?.timedOut || previous?.loss === 100)
+      const recoveredFromTimeout = hasLatency && entry.latest >= 0 && previous?.loss === 100
+      const timedOut = (hasLatency && entry.latest < 0)
+        || explicitLoss === 100
+        || (explicitLoss === null && !hasLatency && previousTimedOut)
+      const loss = explicitLoss !== null
+        ? explicitLoss
+        : timedOut
+          ? 100
+          : recoveredFromTimeout
+            ? null
+            : previous?.loss ?? null
       lines[key] = {
         latency: timedOut
           ? null
