@@ -16,7 +16,7 @@ bun run preview
 - Use Bun for dependency management (if `bun` is absent in a shell environment, `./node_modules/.bin/eslint .`, `./node_modules/.bin/vue-tsc --build`, and `./node_modules/.bin/vite build` run the exact same checks).
 - Validation before completion is **ESLint + `vue-tsc` + production `vite build`**; there is no unit test suite yet.
 - Do not run `git commit` or `git push` unless explicitly instructed by the user.
-- Release flow: `main` holds source; pushing a version bump in `package.json` triggers `.github/workflows/deploy-build-branch.yml`, which builds `dist/` and appends a commit to the `build` branch for CFSM Theme Proxy consumption.
+- Release flow: `main` holds source; pushing a version bump in `package.json` triggers `.github/workflows/deploy-build-branch.yml`, which builds `dist/`, appends a commit to the `build` branch, and tags that build commit as `build-v<version>` for CFSM Theme Proxy consumption.
 
 ## Fork-Specific Features to Preserve
 

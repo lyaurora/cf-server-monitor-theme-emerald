@@ -191,7 +191,7 @@ BASE_PATH=./
 
 ## 安装
 
-在 CFSM 管理后台的主题商店中填写本仓库的 GitHub tree 地址，例如 `https://github.com/lyaurora/cf-server-monitor-theme-emerald/tree/build`。建议将 `build` 换成该产物分支的完整 commit SHA 固定版本；升级或回退时切换到对应 commit。CFSM 会代理主题的 `index.html` 和 `assets/`，无需另设 Web 服务器。
+在 CFSM 管理后台的主题商店中填写本仓库的 GitHub tree 地址，例如 `https://github.com/lyaurora/cf-server-monitor-theme-emerald/tree/build`。建议将 `build` 换成产物标签（如 `build-v1.7.3`）或该产物分支的完整 commit SHA 固定版本；升级或回退时切换到对应版本标签或 commit。CFSM 会代理主题的 `index.html` 和 `assets/`，无需另设 Web 服务器。
 
 如果自行托管 `dist/`，还需要反向代理 CFSM 的 API、WebSocket、默认静态资源及内置管理后台，确保它们与主题同源；仅上传 `dist/` 到静态托管平台不构成完整部署。
 
@@ -207,7 +207,7 @@ bun run preview
 
 自定义域名和其他静态平台通常保留 `BASE_PATH=./` 即可。
 
-源码在 `main` 分支，产物在 `build` 分支。更新 `package.json` 版本并推送后，本仓工作流会检查并发布构建结果到 `build`；CFSM 主题版本选择依据产物分支的 Git commit，`package.json` 版本用于本仓发布标识和页脚显示。按 CFSM 规范，产物根目录仅包含 `index.html` 和 `assets/`，国旗及系统图标由 CFSM 提供。
+源码在 `main` 分支，产物在 `build` 分支。更新 `package.json` 版本并推送后，本仓工作流会检查、发布构建结果到 `build`，并在 `build` 分支对应 commit 上自动创建 `build-v<version>` 标签；CFSM 主题固定版本可直接填写 `tree/build-v<version>` 或产物分支的 Git commit SHA，`package.json` 版本用于本仓发布标识和页脚显示。按 CFSM 规范，产物根目录仅包含 `index.html` 和 `assets/`，国旗及系统图标由 CFSM 提供。
 
 ### 主题开发文档：
 

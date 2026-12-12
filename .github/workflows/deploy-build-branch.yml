@@ -53,3 +53,11 @@ jobs:
           git add -A
           git commit --allow-empty -m "chore: build dist for v${VERSION}"
           git push origin build
+
+          TAG="build-v${VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists on origin, skipping tag creation."
+          else
+            git tag -a "${TAG}" -m "Build dist for v${VERSION}"
+            git push origin "refs/tags/${TAG}"
+          fi
