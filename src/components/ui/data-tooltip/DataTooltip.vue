@@ -178,7 +178,9 @@ function openHoverTooltip(event: PointerEvent | FocusEvent) {
     return
   if (!('pointerType' in event)) {
     // Restoring dialog focus must not revive the dismissed tooltip, including after Escape.
-    const target = event.target as HTMLElement
+    const target = event.target instanceof Element
+      ? event.target
+      : null
     const previousDialog = event.relatedTarget instanceof Element
       ? event.relatedTarget.closest('[role="dialog"], [role="alertdialog"]')
       : null
@@ -234,7 +236,7 @@ onBeforeUnmount(removeDocumentListeners)
     :is="as"
     ref="rootRef"
     data-slot="data-tooltip"
-    :data-state="isOpen ? 'open' : 'closed'"
+    :data-state="isVisible ? 'open' : 'closed'"
     :aria-describedby="isVisible ? tooltipId : undefined"
     :class="cn('group/data-tooltip relative inline-block', props.class)"
     @pointerdown.capture="handlePointerDown"

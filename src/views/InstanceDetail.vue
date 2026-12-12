@@ -397,7 +397,9 @@ const trafficProgressBgClass = computed(() => {
               :src="getApiAssetUrl(`flags/${getRegionCode(data.region).toLowerCase()}.svg`)" :alt="getRegionDisplayName(data.region)"
               class="size-6 shrink-0 rounded-sm drop-shadow-[0_0_2px_rgba(0,0,0,0.1)]"
             >
-            <span class="truncate">{{ data.name }}</span>
+            <h2 class="truncate">
+              {{ data.name }}
+            </h2>
           </div>
           <Badge :variant="data.online ? 'default' : 'destructive'" class="shrink-0 text-xs !rounded">
             {{ data.online ? '在线' : '离线' }}

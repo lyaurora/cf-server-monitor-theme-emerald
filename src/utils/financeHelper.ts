@@ -342,20 +342,42 @@ export function formatFinanceAmount(amount: number, currency: CurrencyCode): {
   }
 }
 
+let memoryExchangeRatesCache: { date: string, rates: ExchangeRates } | null = null
+let inFlightExchangeRates: { date: string, promise: Promise<{ rates: ExchangeRates }> } | null = null
+
 export async function getDailyExchangeRates(): Promise<{ rates: ExchangeRates }> {
   const today = getTodayDateKey()
+  if (memoryExchangeRatesCache?.date === today)
+    return { rates: memoryExchangeRatesCache.rates }
+
   const cached = readCachedExchangeRates()
-
-  if (cached && cached.date === today)
+  if (cached && cached.date === today) {
+    memoryExchangeRatesCache = cached
     return { rates: cached.rates }
-
-  const fetchedRates = await fetchExchangeRates()
-  if (fetchedRates) {
-    writeCachedExchangeRates(fetchedRates, today)
-    return { rates: fetchedRates }
   }
 
-  return { rates: cached?.rates ?? DEFAULT_EXCHANGE_RATES }
+  if (inFlightExchangeRates?.date === today)
+    return inFlightExchangeRates.promise
+
+  const requestPromise = (async () => {
+    const fetchedRates = await fetchExchangeRates()
+    if (fetchedRates) {
+      memoryExchangeRatesCache = { date: today, rates: fetchedRates }
+      writeCachedExchangeRates(fetchedRates, today)
+      return { rates: fetchedRates }
+    }
+
+    return { rates: cached?.rates ?? DEFAULT_EXCHANGE_RATES }
+  })()
+
+  inFlightExchangeRates = { date: today, promise: requestPromise }
+  try {
+    return await requestPromise
+  }
+  finally {
+    if (inFlightExchangeRates?.promise === requestPromise)
+      inFlightExchangeRates = null
+  }
 }
 
 function getPriceCNY(node: NodeData, exchangeRates: ExchangeRates): number {
@@ -439,21 +461,32 @@ function writeCachedExchangeRates(rates: ExchangeRates, date: string): void {
 }
 
 function sanitizeExchangeRates(rates: unknown): ExchangeRates | null {
-  if (!rates || typeof rates !== 'object')
+  if (!rates || typeof rates !== 'object' || Array.isArray(rates))
     return null
 
   const record = rates as Record<string, unknown>
   const result = { CNY: 1 } as ExchangeRates
+  let validCount = 0
+  let hasValidUsd = false
 
   for (const currency of SUPPORTED_FINANCE_CURRENCIES) {
     if (currency === 'CNY')
       continue
 
     const value = Number(record[currency])
-    result[currency] = Number.isFinite(value) && value > 0
-      ? value
-      : DEFAULT_EXCHANGE_RATES[currency]
+    if (Number.isFinite(value) && value > 0) {
+      result[currency] = value
+      validCount++
+      if (currency === 'USD')
+        hasValidUsd = true
+    }
+    else {
+      result[currency] = DEFAULT_EXCHANGE_RATES[currency]
+    }
   }
+
+  if (validCount === 0 || !hasValidUsd)
+    return null
 
   return result
 }

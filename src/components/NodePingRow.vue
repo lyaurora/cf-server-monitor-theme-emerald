@@ -4,6 +4,7 @@ import { Icon } from '@iconify/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { DataTooltip } from '@/components/ui/data-tooltip'
+import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
 import { useNodePingDisplay } from '@/composables/useNodePingDisplay'
 import { observeElementWidth, useSharedDevicePixelRatio } from '@/composables/useSharedBrowserState'
 import { useAppStore } from '@/stores/app'
@@ -15,6 +16,7 @@ const emit = defineEmits<{ pingClick: [] }>()
 
 const appStore = useAppStore()
 const nodesStore = useNodesStore()
+const { pickSurfaceClass } = useBackgroundSurface()
 const name = computed(() => props.node.ping?.[props.lineKey]?.name ?? props.lineKey)
 const { latencyDisplay, lossDisplay, latencyPanelTooltip, lossPanelTooltip, latencyRenderBars, lossRenderBars } = useNodePingDisplay(() => props.node.uuid, () => props.lineKey)
 const panels = computed(() => [
@@ -126,8 +128,12 @@ async function selectLine(key: string) {
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
           <DropdownMenuContent
-            align="start" :side-offset="4"
-            class="z-50 max-h-64 min-w-32 overflow-y-auto rounded-md border bg-popover p-1 text-xs text-popover-foreground shadow-md"
+            align="start" :side-offset="4" :collision-padding="8"
+            class="z-50 max-h-64 min-w-32 overflow-y-auto rounded-md border border-border/80 p-1 text-xs text-popover-foreground shadow-md"
+            :class="[
+              pickSurfaceClass('bg-popover', 'bg-popover/90 backdrop-blur-xl'),
+              !appStore.disablePageAnimation && 'motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:zoom-in-95',
+            ]"
             @click.stop
           >
             <DropdownMenuItem

@@ -210,12 +210,7 @@ const chartData = computed(() => {
     return []
 
   if (cutPeak.value) {
-    const smoothed = cutPeakValues(data, selectedKeys)
-    data = smoothed.map((row, index) => ({
-      ...row,
-      ...Object.fromEntries(selectedKeys.filter(key => data[index]?.[key] == null)
-        .map(key => [key, null])),
-    }))
+    data = cutPeakValues(data, selectedKeys, 0.3, 15, 0.3, true)
   }
 
   return data
@@ -293,7 +288,7 @@ const latestValues = computed(() => {
   }
   return tasks.value.map((task) => {
     const taskRecords = recordsByTask.get(task.id) ?? []
-    const latencyRecords = taskRecords.filter(record => record.value >= 0)
+    const latencyRecords = taskRecords.filter(record => Number.isFinite(record.value) && record.value >= 0)
     const latencyValues = latencyRecords.map(record => record.value)
     const sortedLatency = [...latencyValues].sort((a, b) => a - b)
     const lossValues = taskRecords
@@ -458,23 +453,52 @@ const pingChartOption = computed(() => {
     const lossMarkerTimes = packetLossMarkers.value.get(task.id) || []
     const rawPoints = data.filter(d => Object.hasOwn(d, `timeout_${task.id}`))
       .map(d => [d.time as number, (d[task.id] as number | null) ?? null] as [number, number | null])
-    const seriesData: Array<[number, number | null]> = []
-    let validPointCount = 0
+    const rawSeriesPoints: Array<[number, number | null]> = []
     for (let i = 0; i < rawPoints.length; i++) {
       const point = rawPoints[i]!
       if (i > 0) {
         const prev = rawPoints[i - 1]!
         if (point[0] - prev[0] > gapThresholdMs) {
-          seriesData.push([
+          rawSeriesPoints.push([
             Math.floor((prev[0] + point[0]) / 2),
             null,
           ])
         }
       }
-      if (point[1] !== null && Number.isFinite(point[1]))
-        validPointCount++
-      seriesData.push(point)
+      rawSeriesPoints.push(point)
     }
+    let validPointCount = 0
+    let isolatedPointCount = 0
+    const isIsolated = Array.from<boolean>({ length: rawSeriesPoints.length }).fill(false)
+    for (let i = 0; i < rawSeriesPoints.length; i++) {
+      const val = rawSeriesPoints[i]?.[1]
+      if (typeof val !== 'number' || !Number.isFinite(val))
+        continue
+      validPointCount++
+      const prevVal = rawSeriesPoints[i - 1]?.[1]
+      const nextVal = rawSeriesPoints[i + 1]?.[1]
+      const hasPrev = typeof prevVal === 'number' && Number.isFinite(prevVal)
+      const hasNext = typeof nextVal === 'number' && Number.isFinite(nextVal)
+      if (!hasPrev && !hasNext) {
+        isolatedPointCount++
+        isIsolated[i] = true
+      }
+    }
+    const showIsolatedSymbols = showDelay.value && isolatedPointCount > 0
+    const seriesData = !showIsolatedSymbols || isolatedPointCount === validPointCount
+      ? rawSeriesPoints
+      : rawSeriesPoints.map((point, index) => {
+          const val = point[1]
+          if (typeof val !== 'number' || !Number.isFinite(val) || isIsolated[index])
+            return point
+          return {
+            value: point,
+            itemStyle: { opacity: 0 },
+            emphasis: {
+              itemStyle: { opacity: 1 },
+            },
+          }
+        })
     return {
       id: String(task.id),
       name: String(task.id),
@@ -483,7 +507,7 @@ const pingChartOption = computed(() => {
       smooth: showDelay.value
         ? (cutPeak.value ? 0.6 : 0.1)
         : 0,
-      showSymbol: validPointCount === 1,
+      showSymbol: showIsolatedSymbols,
       connectNulls: false,
       lineStyle: {
         width: showDelay.value ? 1.5 : 0,
@@ -525,6 +549,8 @@ const pingChartOption = computed(() => {
     tooltip: {
       ...baseTooltipConfig.value,
       formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
         const p = params as Array<{ seriesId: string, value: [number, number | null] }>
         if (!p.length)
           return ''
@@ -550,7 +576,7 @@ const pingChartOption = computed(() => {
             loss,
             timedOut: itemRow?.[`timeout_${task.id}`] === true,
           }
-        }).filter(item => item.timedOut || (item.value !== null && item.value !== undefined)).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+        }).filter(item => item.timedOut || (typeof item.value === 'number' && Number.isFinite(item.value))).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
 
         if (!sortedParams.length)
           return ''
@@ -602,6 +628,7 @@ const pingChartOption = computed(() => {
         fontSize: 11,
         color: chartThemeColors.value.textSecondary,
         margin: 12,
+        hideOverlap: true,
       },
       axisLine: {
         show: true,
@@ -622,6 +649,11 @@ const pingChartOption = computed(() => {
           color: chartThemeColors.value.splitLineColor,
           type: 'dashed' as const,
         },
+      },
+      axisPointer: {
+        lineStyle: { opacity: 0 },
+        crossStyle: { opacity: 0 },
+        label: { show: false },
       },
     },
     series,
@@ -697,14 +729,17 @@ onBeforeUnmount(() => fetchRequestId++)
 
     <!-- 内容区域 -->
     <Spinner :show="loading" class="flex flex-col gap-4">
-      <div v-if="error" class="text-red-500 dark:text-red-400 py-8 text-center">
+      <div v-if="error && tasks.length === 0" class="text-red-600 dark:text-red-400 py-8 text-center">
         {{ error }}
       </div>
-      <div v-if="!error && tasks.length === 0 && !loading" class="py-8">
+      <div v-else-if="tasks.length === 0 && !loading" class="py-8">
         <Empty description="暂无延迟数据" />
       </div>
 
-      <template v-else-if="tasks.length > 0 || loading">
+      <template v-else>
+        <div v-if="error" class="rounded-md bg-destructive/10 px-3 py-2 text-center text-xs text-red-600 dark:text-red-400">
+          {{ error }}
+        </div>
         <!-- 最新值统计卡片（可点击切换选中状态） -->
         <div
           v-if="latestValues.length > 0" class="gap-3 grid"

@@ -5,12 +5,14 @@ interface TurnstileApi {
     'callback': (token: string) => void
     'error-callback'?: () => void
     'expired-callback'?: () => void
+    'timeout-callback'?: () => void
   }) => string
   remove: (widgetId: string) => void
   reset: (widgetId: string) => void
 }
 
 const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+const TURNSTILE_LOAD_TIMEOUT_MS = 15_000
 
 let turnstileScriptPromise: Promise<TurnstileApi> | null = null
 let turnstileTokenPromise: Promise<string> | null = null
@@ -28,22 +30,40 @@ function loadTurnstile(): Promise<TurnstileApi> {
 
   turnstileScriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    const fail = () => {
+    let settled = false
+    let timeoutId: number | undefined
+    const fail = (message = 'Turnstile SDK 加载失败') => {
+      if (settled)
+        return
+      settled = true
+      if (timeoutId !== undefined)
+        window.clearTimeout(timeoutId)
       script.remove()
       turnstileScriptPromise = null
-      reject(new Error('Turnstile SDK 加载失败'))
+      reject(new Error(message))
     }
+    timeoutId = window.setTimeout(() => {
+      fail('Turnstile SDK 加载超时')
+    }, TURNSTILE_LOAD_TIMEOUT_MS)
+
     script.src = TURNSTILE_SCRIPT
     script.async = true
     script.defer = true
     script.onload = () => {
+      if (settled)
+        return
       const api = getTurnstile()
-      if (api)
+      if (api) {
+        settled = true
+        if (timeoutId !== undefined)
+          window.clearTimeout(timeoutId)
         resolve(api)
-      else
+      }
+      else {
         fail()
+      }
     }
-    script.onerror = fail
+    script.onerror = () => fail()
     document.head.appendChild(script)
   })
   return turnstileScriptPromise
@@ -68,6 +88,9 @@ async function requestTurnstileTokenOnce(siteKey: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const overlay = document.createElement('div')
     overlay.dataset.turnstileOverlay = 'true'
+    overlay.setAttribute('role', 'dialog')
+    overlay.setAttribute('aria-modal', 'true')
+    overlay.setAttribute('aria-label', '访问验证')
     overlay.className = 'fixed inset-0 z-[65] pointer-events-auto grid place-items-center bg-background/90 px-4 backdrop-blur-md'
     overlay.innerHTML = `
       <div class="w-full max-w-sm rounded-md border border-emerald-600/15 bg-background p-5 shadow-2xl">
@@ -101,33 +124,53 @@ async function requestTurnstileTokenOnce(siteKey: string): Promise<string> {
       fn()
     }
 
-    widgetId = api.render(container, {
-      'sitekey': siteKey,
-      'theme': 'auto',
-      'callback': (token) => {
+    const theme = document.documentElement.classList.contains('dark')
+      ? 'dark'
+      : 'light'
+    const resetOrReject = (expiredMessage: string) => {
+      try {
+        api.reset(widgetId)
+      }
+      catch {
         settle(() => {
           cleanup()
-          resolve(token)
+          reject(new Error(expiredMessage))
         })
-      },
-      'error-callback': () => {
-        settle(() => {
-          cleanup()
-          reject(new Error('Turnstile 验证失败'))
-        })
-      },
-      'expired-callback': () => {
-        // Token 约 300s 过期：reset 重新发卡，避免用户只能刷新页面
-        try {
-          api.reset(widgetId)
-        }
-        catch {
+      }
+    }
+
+    try {
+      widgetId = api.render(container, {
+        'sitekey': siteKey,
+        theme,
+        'callback': (token) => {
           settle(() => {
             cleanup()
-            reject(new Error('Turnstile 验证已过期'))
+            resolve(token)
           })
-        }
-      },
-    })
+        },
+        'error-callback': () => {
+          settle(() => {
+            cleanup()
+            reject(new Error('Turnstile 验证失败'))
+          })
+        },
+        'expired-callback': () => {
+          // Token 约 300s 过期：reset 重新发卡，避免用户只能刷新页面
+          resetOrReject('Turnstile 验证已过期')
+        },
+        'timeout-callback': () => {
+          resetOrReject('Turnstile 验证超时')
+        },
+      })
+    }
+    catch (error) {
+      settle(() => {
+        cleanup()
+        reject(error instanceof Error
+          ? error
+          : new Error('Turnstile 渲染失败'))
+      })
+    }
   })
 }

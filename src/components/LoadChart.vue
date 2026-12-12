@@ -14,7 +14,7 @@ import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
 import { fetchLoadHistory } from '@/utils/api'
 import { DEFAULT_CHART_TIME_RANGE, getAvailableChartTimeRanges } from '@/utils/chartTimeRange'
-import { formatBytes, formatBytesSplit } from '@/utils/helper'
+import { formatBytesPerSecondWithConfig, formatBytesSplit, formatBytesWithConfig } from '@/utils/helper'
 
 const props = defineProps<{
   uuid: string
@@ -35,7 +35,6 @@ const { chartThemeColors, baseTooltipConfig } = useChartTheme()
 const chartColors = {
   // 主色调 - 珊瑚红
   primary: '#FF6B6B',
-  primaryArea: 'rgba(255, 107, 107, 0.15)',
   // 次要色 - 琥珀黄
   secondary: '#FFB347',
   // 第三色 - 青绿色
@@ -336,8 +335,68 @@ function formatTime(time: number, showDate: boolean): string {
   return date.format(isRealtime.value ? 'HH:mm:ss' : 'HH:mm')
 }
 
+function formatByteSize(bytes: number): string {
+  return formatBytesWithConfig(bytes, appStore.byteDecimals)
+}
+
+function formatByteRate(bytes: number): string {
+  return formatBytesPerSecondWithConfig(bytes, appStore.byteDecimals)
+}
+
+type LineSeriesPoint = [number, number | null]
+type LineSeriesDataItem = LineSeriesPoint | {
+  value: LineSeriesPoint
+  itemStyle: { opacity: number }
+  emphasis: { itemStyle: { opacity: number } }
+}
+
+/** 仅在存在单点或被断档 null 夹击的孤立点时显示圆点，连续点保持常态隐藏且悬停可高亮 */
+function buildLineSeriesPoints(points: LineSeriesPoint[]): {
+  data: LineSeriesDataItem[]
+  showSymbol: boolean
+} {
+  let validCount = 0
+  let isolatedCount = 0
+  const isIsolated = Array.from<boolean>({ length: points.length }).fill(false)
+
+  for (let i = 0; i < points.length; i++) {
+    const val = points[i]?.[1]
+    if (typeof val !== 'number' || !Number.isFinite(val))
+      continue
+    validCount++
+    const prevVal = points[i - 1]?.[1]
+    const nextVal = points[i + 1]?.[1]
+    const hasPrev = typeof prevVal === 'number' && Number.isFinite(prevVal)
+    const hasNext = typeof nextVal === 'number' && Number.isFinite(nextVal)
+    if (!hasPrev && !hasNext) {
+      isolatedCount++
+      isIsolated[i] = true
+    }
+  }
+
+  if (isolatedCount === 0)
+    return { data: points, showSymbol: false }
+  if (isolatedCount === validCount)
+    return { data: points, showSymbol: true }
+
+  return {
+    showSymbol: true,
+    data: points.map((point, index) => {
+      const val = point[1]
+      if (typeof val !== 'number' || !Number.isFinite(val) || isIsolated[index])
+        return point
+      return {
+        value: point,
+        itemStyle: { opacity: 0 },
+        emphasis: {
+          itemStyle: { opacity: 1 },
+        },
+      }
+    }),
+  }
+}
+
 const showDateInAxis = computed(() => (selectedHours.value || 1) >= 24)
-const showSinglePointSymbol = computed(() => chartData.value.length === 1)
 
 // 通用 X 轴配置（使用真实时间戳，完整保留后端采样精度）
 const baseXAxisConfig = computed(() => {
@@ -394,493 +453,520 @@ const baseYAxisConfig = computed(() => ({
 // ==================== 图表配置 ====================
 
 // CPU 图表
-const cpuChartOption = computed(() => ({
-  animation: false,
-  // 全局颜色配置（确保 Tooltip 圆点颜色与线条一致）
-  color: [chartColors.primary, chartColors.secondary],
-  tooltip: {
-    ...baseTooltipConfig.value,
-    formatter: (params: unknown) => {
-      const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
-      if (!p.length)
-        return ''
-      const firstParam = p[0]
-      if (!firstParam)
-        return ''
-      const record = chartData.value[firstParam.dataIndex]
-      if (!record)
-        return ''
+const cpuChartOption = computed(() => {
+  const cpuSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.cpu]))
+  const loadSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.load]))
+  return {
+    animation: false,
+    // 全局颜色配置（确保 Tooltip 圆点颜色与线条一致）
+    color: [chartColors.primary, chartColors.secondary],
+    tooltip: {
+      ...baseTooltipConfig.value,
+      formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
+        const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
+        if (!p.length)
+          return ''
+        const firstParam = p[0]
+        if (!firstParam)
+          return ''
+        const record = chartData.value[firstParam.dataIndex]
+        if (!record)
+          return ''
 
-      const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
-      let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-      html += '<div style="display:flex;flex-direction:column;gap:4px">'
+        const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
 
-      for (const item of p) {
-        const val = item.value[1]
-        if (item.seriesName === 'CPU') {
-          html += renderTooltipRow(item.color, 'CPU', `${val?.toFixed(1) ?? '-'}%`)
+        for (const item of p) {
+          const val = item.value[1]
+          if (item.seriesName === 'CPU') {
+            html += renderTooltipRow(item.color, 'CPU', `${val?.toFixed(1) ?? '-'}%`)
+          }
+          else if (item.seriesName === '负载') {
+            html += renderTooltipRow(item.color, '系统负载', `${val?.toFixed(2) ?? '-'}`)
+          }
         }
-        else if (item.seriesName === '负载') {
-          html += renderTooltipRow(item.color, '系统负载', `${val?.toFixed(2) ?? '-'}`)
-        }
-      }
-      html += '</div>'
-      return html
+        html += '</div>'
+        return html
+      },
     },
-  },
-  grid: chartMargin,
-  xAxis: baseXAxisConfig.value,
-  yAxis: [
-    {
+    grid: chartMargin,
+    xAxis: baseXAxisConfig.value,
+    yAxis: [
+      {
+        ...baseYAxisConfig.value,
+        name: 'CPU %',
+        nameTextStyle: {
+          color: chartThemeColors.value.textSecondary,
+          padding: [0, 40, 0, 0],
+        },
+        min: 0,
+        max: 100,
+        axisLabel: { ...baseYAxisConfig.value.axisLabel, formatter: '{value}%' },
+      },
+      {
+        ...baseYAxisConfig.value,
+        name: '负载',
+        nameTextStyle: {
+          color: chartThemeColors.value.textSecondary,
+          padding: [0, 0, 0, 40],
+        },
+        min: 0,
+        splitLine: { show: false },
+      },
+    ],
+    series: [
+      {
+        name: 'CPU',
+        type: 'line',
+        data: cpuSeries.data,
+        showSymbol: cpuSeries.showSymbol,
+        connectNulls: false,
+        yAxisIndex: 0,
+        lineStyle: { width: 1.5, color: chartColors.primary, cap: 'round' as const },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(255, 107, 107, 0.25)' },
+              { offset: 1, color: 'rgba(255, 107, 107, 0.02)' },
+            ],
+          },
+        },
+      },
+      {
+        name: '负载',
+        type: 'line',
+        data: loadSeries.data,
+        showSymbol: loadSeries.showSymbol,
+        connectNulls: false,
+        yAxisIndex: 1,
+        lineStyle: { width: 1.5, color: chartColors.secondary, cap: 'round' as const },
+      },
+    ],
+  }
+})
+
+// 内存图表
+const memoryChartOption = computed(() => {
+  const ramSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.ram]))
+  const swapSeries = hasSwapSeries.value
+    ? buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.swap]))
+    : null
+  return {
+    animation: false,
+    color: [chartColors.primary, chartColors.secondary],
+    tooltip: {
+      ...baseTooltipConfig.value,
+      formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
+        const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
+        if (!p.length)
+          return ''
+        const firstParam = p[0]
+        if (!firstParam)
+          return ''
+        const record = chartData.value[firstParam.dataIndex]
+        if (!record)
+          return ''
+
+        const ramUsed = record.ram ?? 0
+        const ramTotal = record.ram_total || nodeInfo.value?.mem_total || 0
+        const swapUsed = record.swap ?? 0
+        const swapTotalVal = record.swap_total ?? nodeInfo.value?.swap_total
+        const ramPercent = ramTotal > 0
+          ? ((ramUsed / ramTotal) * 100).toFixed(1)
+          : '0'
+        const swapPercent = swapTotalVal == null
+          ? ''
+          : ` (${swapTotalVal > 0
+            ? ((swapUsed / swapTotalVal) * 100).toFixed(1)
+            : '0'}%)`
+
+        const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
+
+        for (const item of p) {
+          if (item.seriesName === 'RAM') {
+            html += renderTooltipRow(item.color, 'RAM', `${formatByteSize(ramUsed)} (${ramPercent}%)`)
+          }
+          else if (item.seriesName === 'Swap' && record.swap !== null) {
+            html += renderTooltipRow(item.color, 'Swap', `${formatByteSize(swapUsed)}${swapPercent}`)
+          }
+        }
+        html += '</div>'
+        return html
+      },
+    },
+    grid: chartMargin,
+    xAxis: baseXAxisConfig.value,
+    yAxis: {
       ...baseYAxisConfig.value,
-      name: 'CPU %',
+      name: '内存',
+      nameTextStyle: {
+        color: chartThemeColors.value.textSecondary,
+        padding: [0, 40, 0, 0],
+      },
+      axisLabel: {
+        ...baseYAxisConfig.value.axisLabel,
+        formatter: (val: number) => formatByteSize(val),
+      },
+    },
+    series: [
+      {
+        name: 'RAM',
+        type: 'line',
+        data: ramSeries.data,
+        showSymbol: ramSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.primary, cap: 'round' as const },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(255, 107, 107, 0.25)' },
+              { offset: 1, color: 'rgba(255, 107, 107, 0.02)' },
+            ],
+          },
+        },
+      },
+      ...(swapSeries
+        ? [
+            {
+              name: 'Swap',
+              type: 'line',
+              data: swapSeries.data,
+              showSymbol: swapSeries.showSymbol,
+              connectNulls: false,
+              lineStyle: { width: 1.5, color: chartColors.secondary, cap: 'round' as const },
+            },
+          ]
+        : []),
+    ],
+  }
+})
+
+// 磁盘图表
+const diskChartOption = computed(() => {
+  const diskSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.disk]))
+  return {
+    animation: false,
+    color: [chartColors.tertiary],
+    tooltip: {
+      ...baseTooltipConfig.value,
+      formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
+        const p = (params as Array<{ dataIndex: number, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
+        if (!p.length)
+          return ''
+        const firstParam = p[0]
+        if (!firstParam)
+          return ''
+        const record = chartData.value[firstParam.dataIndex]
+        if (!record)
+          return ''
+
+        const diskUsed = record.disk ?? 0
+        const diskTotal = record.disk_total || nodeInfo.value?.disk_total || 0
+        const diskPercent = diskTotal > 0
+          ? ((diskUsed / diskTotal) * 100).toFixed(1)
+          : '0'
+
+        const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
+        html += renderTooltipRow(firstParam.color, '磁盘已用', `${formatByteSize(diskUsed)} (${diskPercent}%)`)
+        html += '</div>'
+        return html
+      },
+    },
+    grid: chartMargin,
+    xAxis: baseXAxisConfig.value,
+    yAxis: {
+      ...baseYAxisConfig.value,
+      name: '磁盘',
+      nameTextStyle: {
+        color: chartThemeColors.value.textSecondary,
+        padding: [0, 40, 0, 0],
+      },
+      axisLabel: {
+        ...baseYAxisConfig.value.axisLabel,
+        formatter: (val: number) => formatByteSize(val),
+      },
+    },
+    series: [
+      {
+        name: '磁盘已用',
+        type: 'line',
+        data: diskSeries.data,
+        showSymbol: diskSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.tertiary, cap: 'round' as const },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(78, 205, 196, 0.25)' },
+              { offset: 1, color: 'rgba(78, 205, 196, 0.02)' },
+            ],
+          },
+        },
+      },
+    ],
+  }
+})
+
+// 网络图表
+const networkChartOption = computed(() => {
+  const netInSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.net_in]))
+  const netOutSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.net_out]))
+  return {
+    animation: false,
+    color: [chartColors.quinary, chartColors.quaternary],
+    tooltip: {
+      ...baseTooltipConfig.value,
+      formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
+        const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
+        if (!p.length)
+          return ''
+        const firstParam = p[0]
+        if (!firstParam)
+          return ''
+        const record = chartData.value[firstParam.dataIndex]
+        if (!record)
+          return ''
+
+        const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
+
+        for (const item of p) {
+          const label = item.seriesName === '下载'
+            ? '↓ 下载'
+            : '↑ 上传'
+          html += renderTooltipRow(item.color, label, formatByteRate(item.value[1]!))
+        }
+        html += '</div>'
+        return html
+      },
+    },
+    legend: {
+      data: ['下载', '上传'],
+      bottom: 4,
+      itemWidth: 12,
+      itemHeight: 12,
+      itemGap: 20,
+      icon: 'roundRect',
+      textStyle: { fontSize: 11, color: chartThemeColors.value.textSecondary },
+    },
+    grid: chartMarginWithLegend,
+    xAxis: baseXAxisConfig.value,
+    yAxis: {
+      ...baseYAxisConfig.value,
+      name: '速度',
+      nameTextStyle: {
+        color: chartThemeColors.value.textSecondary,
+        padding: [0, 40, 0, 0],
+      },
+      axisLabel: {
+        ...baseYAxisConfig.value.axisLabel,
+        formatter: (val: number) => formatByteRate(val),
+      },
+    },
+    series: [
+      {
+        name: '下载',
+        type: 'line',
+        data: netInSeries.data,
+        showSymbol: netInSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.quinary, cap: 'round' as const },
+      },
+      {
+        name: '上传',
+        type: 'line',
+        data: netOutSeries.data,
+        showSymbol: netOutSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.quaternary, cap: 'round' as const },
+      },
+    ],
+  }
+})
+
+// 连接数图表
+const connectionsChartOption = computed(() => {
+  const tcpSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.connections]))
+  const udpSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.connections_udp]))
+  return {
+    animation: false,
+    color: [chartColors.primary, chartColors.tertiary],
+    tooltip: {
+      ...baseTooltipConfig.value,
+      formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
+        const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
+        if (!p.length)
+          return ''
+        const firstParam = p[0]
+        if (!firstParam)
+          return ''
+        const record = chartData.value[firstParam.dataIndex]
+        if (!record)
+          return ''
+
+        const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
+
+        for (const item of p) {
+          const displayValue = item.value[1] != null
+            ? String(Math.round(item.value[1]))
+            : '-'
+          html += renderTooltipRow(item.color, item.seriesName, displayValue)
+        }
+        html += '</div>'
+        return html
+      },
+    },
+    legend: {
+      data: ['TCP', 'UDP'],
+      bottom: 4,
+      itemWidth: 12,
+      itemHeight: 12,
+      itemGap: 20,
+      icon: 'roundRect',
+      textStyle: { fontSize: 11, color: chartThemeColors.value.textSecondary },
+    },
+    grid: chartMarginWithLegend,
+    xAxis: baseXAxisConfig.value,
+    yAxis: {
+      ...baseYAxisConfig.value,
+      name: '连接数',
       nameTextStyle: {
         color: chartThemeColors.value.textSecondary,
         padding: [0, 40, 0, 0],
       },
       min: 0,
-      max: 100,
-      axisLabel: { ...baseYAxisConfig.value.axisLabel, formatter: '{value}%' },
-    },
-    {
-      ...baseYAxisConfig.value,
-      name: '负载',
-      nameTextStyle: {
-        color: chartThemeColors.value.textSecondary,
-        padding: [0, 0, 0, 40],
-      },
-      min: 0,
-      splitLine: { show: false },
-    },
-  ],
-  series: [
-    {
-      name: 'CPU',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.cpu]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      yAxisIndex: 0,
-      lineStyle: { width: 1.5, color: chartColors.primary, cap: 'round' as const },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(255, 107, 107, 0.25)' },
-            { offset: 1, color: 'rgba(255, 107, 107, 0.02)' },
-          ],
-        },
+      axisLabel: {
+        ...baseYAxisConfig.value.axisLabel,
+        formatter: (val: number) => Math.round(val).toString(),
       },
     },
-    {
-      name: '负载',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.load]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      yAxisIndex: 1,
-      lineStyle: { width: 1.5, color: chartColors.secondary, cap: 'round' as const },
-    },
-  ],
-}))
-
-// 内存图表
-const memoryChartOption = computed(() => ({
-  animation: false,
-  color: [chartColors.primary, chartColors.secondary],
-  tooltip: {
-    ...baseTooltipConfig.value,
-    formatter: (params: unknown) => {
-      const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
-      if (!p.length)
-        return ''
-      const firstParam = p[0]
-      if (!firstParam)
-        return ''
-      const record = chartData.value[firstParam.dataIndex]
-      if (!record)
-        return ''
-
-      const ramUsed = record.ram ?? 0
-      const ramTotal = record.ram_total || nodeInfo.value?.mem_total || 0
-      const swapUsed = record.swap ?? 0
-      const swapTotal = record.swap_total ?? nodeInfo.value?.swap_total
-      const ramPercent = ramTotal > 0
-        ? ((ramUsed / ramTotal) * 100).toFixed(1)
-        : '0'
-      const swapPercent = swapTotal == null
-        ? ''
-        : ` (${swapTotal > 0
-          ? ((swapUsed / swapTotal) * 100).toFixed(1)
-          : '0'}%)`
-
-      const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
-      let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-      html += '<div style="display:flex;flex-direction:column;gap:4px">'
-
-      for (const item of p) {
-        if (item.seriesName === 'RAM') {
-          html += renderTooltipRow(item.color, 'RAM', `${formatBytes(ramUsed)} (${ramPercent}%)`)
-        }
-        else if (item.seriesName === 'Swap' && record.swap !== null) {
-          html += renderTooltipRow(item.color, 'Swap', `${formatBytes(swapUsed)}${swapPercent}`)
-        }
-      }
-      html += '</div>'
-      return html
-    },
-  },
-  grid: chartMargin,
-  xAxis: baseXAxisConfig.value,
-  yAxis: {
-    ...baseYAxisConfig.value,
-    name: '内存',
-    nameTextStyle: {
-      color: chartThemeColors.value.textSecondary,
-      padding: [0, 40, 0, 0],
-    },
-    axisLabel: {
-      ...baseYAxisConfig.value.axisLabel,
-      formatter: (val: number) => formatBytes(val),
-    },
-  },
-  series: [
-    {
-      name: 'RAM',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.ram]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.primary, cap: 'round' as const },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(255, 107, 107, 0.25)' },
-            { offset: 1, color: 'rgba(255, 107, 107, 0.02)' },
-          ],
-        },
+    series: [
+      {
+        name: 'TCP',
+        type: 'line',
+        data: tcpSeries.data,
+        showSymbol: tcpSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.primary, cap: 'round' as const },
       },
-    },
-    ...(hasSwapSeries.value
-      ? [
-          {
-            name: 'Swap',
-            type: 'line',
-            data: chartData.value.map(r => [r.timeMs, r.swap]),
-
-            showSymbol: showSinglePointSymbol.value,
-            connectNulls: false,
-            lineStyle: { width: 1.5, color: chartColors.secondary, cap: 'round' as const },
-          },
-        ]
-      : []),
-  ],
-}))
-
-// 磁盘图表
-const diskChartOption = computed(() => ({
-  animation: false,
-  color: [chartColors.tertiary],
-  tooltip: {
-    ...baseTooltipConfig.value,
-    formatter: (params: unknown) => {
-      const p = (params as Array<{ dataIndex: number, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
-      if (!p.length)
-        return ''
-      const firstParam = p[0]
-      if (!firstParam)
-        return ''
-      const record = chartData.value[firstParam.dataIndex]
-      if (!record)
-        return ''
-
-      const diskUsed = record.disk ?? 0
-      const diskTotal = record.disk_total || nodeInfo.value?.disk_total || 0
-      const diskPercent = diskTotal > 0
-        ? ((diskUsed / diskTotal) * 100).toFixed(1)
-        : '0'
-
-      const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
-      let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-      html += '<div style="display:flex;flex-direction:column;gap:4px">'
-      html += renderTooltipRow(firstParam.color, '磁盘已用', `${formatBytes(diskUsed)} (${diskPercent}%)`)
-      html += '</div>'
-      return html
-    },
-  },
-  grid: chartMargin,
-  xAxis: baseXAxisConfig.value,
-  yAxis: {
-    ...baseYAxisConfig.value,
-    name: '磁盘',
-    nameTextStyle: {
-      color: chartThemeColors.value.textSecondary,
-      padding: [0, 40, 0, 0],
-    },
-    axisLabel: {
-      ...baseYAxisConfig.value.axisLabel,
-      formatter: (val: number) => formatBytes(val),
-    },
-  },
-  series: [
-    {
-      name: '磁盘已用',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.disk]),
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.tertiary, cap: 'round' as const },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(78, 205, 196, 0.25)' },
-            { offset: 1, color: 'rgba(78, 205, 196, 0.02)' },
-          ],
-        },
+      {
+        name: 'UDP',
+        type: 'line',
+        data: udpSeries.data,
+        showSymbol: udpSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.tertiary, cap: 'round' as const },
       },
-    },
-  ],
-}))
-
-// 网络图表
-const networkChartOption = computed(() => ({
-  animation: false,
-  color: [chartColors.quinary, chartColors.quaternary],
-  tooltip: {
-    ...baseTooltipConfig.value,
-    formatter: (params: unknown) => {
-      const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
-      if (!p.length)
-        return ''
-      const firstParam = p[0]
-      if (!firstParam)
-        return ''
-      const record = chartData.value[firstParam.dataIndex]
-      if (!record)
-        return ''
-
-      const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
-      let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-      html += '<div style="display:flex;flex-direction:column;gap:4px">'
-
-      for (const item of p) {
-        const label = item.seriesName === '下载'
-          ? '↓ 下载'
-          : '↑ 上传'
-        html += renderTooltipRow(item.color, label, `${formatBytes(item.value[1]!)}/s`)
-      }
-      html += '</div>'
-      return html
-    },
-  },
-  legend: {
-    data: ['下载', '上传'],
-    bottom: 4,
-    itemWidth: 12,
-    itemHeight: 12,
-    itemGap: 20,
-    icon: 'roundRect',
-    textStyle: { fontSize: 11, color: chartThemeColors.value.textSecondary },
-  },
-  grid: chartMarginWithLegend,
-  xAxis: baseXAxisConfig.value,
-  yAxis: {
-    ...baseYAxisConfig.value,
-    name: '速度',
-    nameTextStyle: {
-      color: chartThemeColors.value.textSecondary,
-      padding: [0, 40, 0, 0],
-    },
-    axisLabel: {
-      ...baseYAxisConfig.value.axisLabel,
-      formatter: (val: number) => `${formatBytes(val)}/s`,
-    },
-  },
-  series: [
-    {
-      name: '下载',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.net_in]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.quinary, cap: 'round' as const },
-    },
-    {
-      name: '上传',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.net_out]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.quaternary, cap: 'round' as const },
-    },
-  ],
-}))
-
-// 连接数图表
-const connectionsChartOption = computed(() => ({
-  animation: false,
-  color: [chartColors.primary, chartColors.tertiary],
-  tooltip: {
-    ...baseTooltipConfig.value,
-    formatter: (params: unknown) => {
-      const p = (params as Array<{ dataIndex: number, seriesName: string, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
-      if (!p.length)
-        return ''
-      const firstParam = p[0]
-      if (!firstParam)
-        return ''
-      const record = chartData.value[firstParam.dataIndex]
-      if (!record)
-        return ''
-
-      const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
-      let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-      html += '<div style="display:flex;flex-direction:column;gap:4px">'
-
-      for (const item of p) {
-        const displayValue = item.value[1] != null
-          ? String(Math.round(item.value[1]))
-          : '-'
-        html += renderTooltipRow(item.color, item.seriesName, displayValue)
-      }
-      html += '</div>'
-      return html
-    },
-  },
-  legend: {
-    data: ['TCP', 'UDP'],
-    bottom: 4,
-    itemWidth: 12,
-    itemHeight: 12,
-    itemGap: 20,
-    icon: 'roundRect',
-    textStyle: { fontSize: 11, color: chartThemeColors.value.textSecondary },
-  },
-  grid: chartMarginWithLegend,
-  xAxis: baseXAxisConfig.value,
-  yAxis: {
-    ...baseYAxisConfig.value,
-    name: '连接数',
-    nameTextStyle: {
-      color: chartThemeColors.value.textSecondary,
-      padding: [0, 40, 0, 0],
-    },
-    min: 0,
-    axisLabel: {
-      ...baseYAxisConfig.value.axisLabel,
-      formatter: (val: number) => Math.round(val).toString(),
-    },
-  },
-  series: [
-    {
-      name: 'TCP',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.connections]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.primary, cap: 'round' as const },
-    },
-    {
-      name: 'UDP',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.connections_udp]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.tertiary, cap: 'round' as const },
-    },
-  ],
-}))
+    ],
+  }
+})
 
 // 进程数图表
-const processChartOption = computed(() => ({
-  animation: false,
-  color: [chartColors.quaternary],
-  tooltip: {
-    ...baseTooltipConfig.value,
-    formatter: (params: unknown) => {
-      const p = (params as Array<{ dataIndex: number, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
-      if (!p.length)
-        return ''
-      const firstParam = p[0]
-      if (!firstParam)
-        return ''
-      const record = chartData.value[firstParam.dataIndex]
-      if (!record)
-        return ''
+const processChartOption = computed(() => {
+  const processSeries = buildLineSeriesPoints(chartData.value.map(r => [r.timeMs, r.process]))
+  return {
+    animation: false,
+    color: [chartColors.quaternary],
+    tooltip: {
+      ...baseTooltipConfig.value,
+      formatter: (params: unknown) => {
+        if (!Array.isArray(params))
+          return ''
+        const p = (params as Array<{ dataIndex: number, value: [number, number | null], color: string }>).filter(item => Number.isFinite(item.value?.[1]))
+        if (!p.length)
+          return ''
+        const firstParam = p[0]
+        if (!firstParam)
+          return ''
+        const record = chartData.value[firstParam.dataIndex]
+        if (!record)
+          return ''
 
-      const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
-      const displayValue = firstParam.value[1] != null
-        ? String(Math.round(firstParam.value[1]))
-        : '-'
+        const timeStr = formatChartTooltipTime(record.time, selectedHours.value || 1)
+        const displayValue = firstParam.value[1] != null
+          ? String(Math.round(firstParam.value[1]))
+          : '-'
 
-      let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
-      html += '<div style="display:flex;flex-direction:column;gap:4px">'
-      html += renderTooltipRow(firstParam.color, '进程数', displayValue)
-      html += '</div>'
-      return html
-    },
-  },
-  grid: chartMargin,
-  xAxis: baseXAxisConfig.value,
-  yAxis: {
-    ...baseYAxisConfig.value,
-    name: '进程',
-    nameTextStyle: {
-      color: chartThemeColors.value.textSecondary,
-      padding: [0, 40, 0, 0],
-    },
-    min: 0,
-    axisLabel: {
-      ...baseYAxisConfig.value.axisLabel,
-      formatter: (val: number) => Math.round(val).toString(),
-    },
-  },
-  series: [
-    {
-      name: '进程数',
-      type: 'line',
-      data: chartData.value.map(r => [r.timeMs, r.process]),
-
-      showSymbol: showSinglePointSymbol.value,
-      connectNulls: false,
-      lineStyle: { width: 1.5, color: chartColors.quaternary, cap: 'round' as const },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(167, 139, 250, 0.25)' },
-            { offset: 1, color: 'rgba(167, 139, 250, 0.02)' },
-          ],
-        },
+        let html = `<div style="font-weight:600;margin-bottom:6px;color:${chartThemeColors.value.textSecondary}">${timeStr}</div>`
+        html += '<div style="display:flex;flex-direction:column;gap:4px">'
+        html += renderTooltipRow(firstParam.color, '进程数', displayValue)
+        html += '</div>'
+        return html
       },
     },
-  ],
-}))
+    grid: chartMargin,
+    xAxis: baseXAxisConfig.value,
+    yAxis: {
+      ...baseYAxisConfig.value,
+      name: '进程',
+      nameTextStyle: {
+        color: chartThemeColors.value.textSecondary,
+        padding: [0, 40, 0, 0],
+      },
+      min: 0,
+      axisLabel: {
+        ...baseYAxisConfig.value.axisLabel,
+        formatter: (val: number) => Math.round(val).toString(),
+      },
+    },
+    series: [
+      {
+        name: '进程数',
+        type: 'line',
+        data: processSeries.data,
+        showSymbol: processSeries.showSymbol,
+        connectNulls: false,
+        lineStyle: { width: 1.5, color: chartColors.quaternary, cap: 'round' as const },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(167, 139, 250, 0.25)' },
+              { offset: 1, color: 'rgba(167, 139, 250, 0.02)' },
+            ],
+          },
+        },
+      },
+    ],
+  }
+})
 
 // 生命周期 ====================
 
@@ -929,179 +1015,184 @@ onBeforeUnmount(() => fetchRequestId++)
 
     <!-- 内容区域 -->
     <Spinner :show="loading">
-      <div v-if="error" class="text-red-500 dark:text-red-400 py-8 text-center">
+      <div v-if="error && remoteData.length === 0" class="text-red-600 dark:text-red-400 py-8 text-center">
         {{ error }}
       </div>
-      <div v-if="!error && remoteData.length === 0 && !loading" class="py-8">
+      <div v-else-if="remoteData.length === 0 && !loading" class="py-8">
         <Empty description="暂无负载数据" />
       </div>
 
       <!-- 图表网格 -->
-      <div v-else-if="remoteData.length > 0 || loading" class="gap-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-        <!-- CPU 卡片 -->
-        <CardX
-          size="small"
-          class="h-full border-none transition-all rounded-md"
-          :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
-          content-class="mt-auto"
-        >
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span class="text-base font-bold">CPU</span>
-              <div v-if="latestStatus?.cpu != null" class="text-xs flex gap-0.5 items-baseline tabular-nums">
-                <span>{{ latestStatus.cpu.toFixed(1) }}</span>
-                <span>%</span>
+      <div v-else class="flex flex-col gap-3">
+        <div v-if="error" class="rounded-md bg-destructive/10 px-3 py-2 text-center text-xs text-red-600 dark:text-red-400">
+          {{ error }}
+        </div>
+        <div class="gap-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+          <!-- CPU 卡片 -->
+          <CardX
+            size="small"
+            class="h-full border-none transition-all rounded-md"
+            :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+            content-class="mt-auto"
+          >
+            <template #header>
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold">CPU</span>
+                <div v-if="latestStatus?.cpu != null" class="text-xs flex gap-0.5 items-baseline tabular-nums">
+                  <span>{{ latestStatus.cpu.toFixed(1) }}</span>
+                  <span>%</span>
+                </div>
+                <span v-else>-</span>
               </div>
-              <span v-else>-</span>
+            </template>
+            <div class="h-48">
+              <VChart :option="cpuChartOption" autoresize />
             </div>
-          </template>
-          <div class="h-48">
-            <VChart :option="cpuChartOption" autoresize />
-          </div>
-        </CardX>
+          </CardX>
 
-        <!-- 内存卡片 -->
-        <CardX
-          size="small"
-          class="h-full border-none transition-all rounded-md"
-          :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
-          content-class="mt-auto"
-        >
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span class="text-base font-bold">内存</span>
-              <div class="text-xs flex gap-1 items-baseline tabular-nums">
-                <template v-if="latestFormatted.ram">
-                  <span>{{ latestFormatted.ram.value }}</span>
-                  <span>{{ latestFormatted.ram.unit }}</span>
-                </template>
-                <span v-else>-</span>
-                <span>·</span>
-                <template v-if="latestFormatted.memTotal">
-                  <span>{{ latestFormatted.memTotal.value }}</span>
-                  <span>{{ latestFormatted.memTotal.unit }}</span>
-                </template>
-                <span v-else>-</span>
+          <!-- 内存卡片 -->
+          <CardX
+            size="small"
+            class="h-full border-none transition-all rounded-md"
+            :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+            content-class="mt-auto"
+          >
+            <template #header>
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold">内存</span>
+                <div class="text-xs flex gap-1 items-baseline tabular-nums">
+                  <template v-if="latestFormatted.ram">
+                    <span>{{ latestFormatted.ram.value }}</span>
+                    <span>{{ latestFormatted.ram.unit }}</span>
+                  </template>
+                  <span v-else>-</span>
+                  <span>·</span>
+                  <template v-if="latestFormatted.memTotal">
+                    <span>{{ latestFormatted.memTotal.value }}</span>
+                    <span>{{ latestFormatted.memTotal.unit }}</span>
+                  </template>
+                  <span v-else>-</span>
+                </div>
               </div>
-            </div>
-            <div v-if="hasSwapTotal" class="mt-1 flex items-center justify-between text-xs">
-              <span class="text-muted-foreground">Swap</span>
-              <div class="flex gap-1 items-baseline tabular-nums">
-                <template v-if="latestFormatted.swap">
-                  <span>{{ latestFormatted.swap.value }}</span>
-                  <span>{{ latestFormatted.swap.unit }}</span>
-                </template>
-                <span v-else>-</span>
-                <span>·</span>
-                <template v-if="latestFormatted.swapTotal">
-                  <span>{{ latestFormatted.swapTotal.value }}</span>
-                  <span>{{ latestFormatted.swapTotal.unit }}</span>
-                </template>
-                <span v-else>-</span>
+              <div v-if="hasSwapTotal" class="mt-1 flex items-center justify-between text-xs">
+                <span class="text-muted-foreground">Swap</span>
+                <div class="flex gap-1 items-baseline tabular-nums">
+                  <template v-if="latestFormatted.swap">
+                    <span>{{ latestFormatted.swap.value }}</span>
+                    <span>{{ latestFormatted.swap.unit }}</span>
+                  </template>
+                  <span v-else>-</span>
+                  <span>·</span>
+                  <template v-if="latestFormatted.swapTotal">
+                    <span>{{ latestFormatted.swapTotal.value }}</span>
+                    <span>{{ latestFormatted.swapTotal.unit }}</span>
+                  </template>
+                  <span v-else>-</span>
+                </div>
               </div>
+            </template>
+            <div class="h-48">
+              <VChart :option="memoryChartOption" :update-options="{ replaceMerge: ['series'] }" autoresize />
             </div>
-          </template>
-          <div class="h-48">
-            <VChart :option="memoryChartOption" :update-options="{ replaceMerge: ['series'] }" autoresize />
-          </div>
-        </CardX>
+          </CardX>
 
-        <!-- 磁盘卡片 -->
-        <CardX
-          size="small"
-          class="h-full border-none transition-all rounded-md"
-          :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
-          content-class="mt-auto"
-        >
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span class="text-base font-bold">磁盘</span>
-              <div class="text-xs flex gap-1 items-baseline tabular-nums">
-                <template v-if="latestFormatted.disk">
-                  <span>{{ latestFormatted.disk.value }}</span>
-                  <span>{{ latestFormatted.disk.unit }}</span>
-                </template>
-                <span v-else>-</span>
-                <span>·</span>
-                <template v-if="latestFormatted.diskTotal">
-                  <span>{{ latestFormatted.diskTotal.value }}</span>
-                  <span>{{ latestFormatted.diskTotal.unit }}</span>
-                </template>
-                <span v-else>-</span>
+          <!-- 磁盘卡片 -->
+          <CardX
+            size="small"
+            class="h-full border-none transition-all rounded-md"
+            :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+            content-class="mt-auto"
+          >
+            <template #header>
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold">磁盘</span>
+                <div class="text-xs flex gap-1 items-baseline tabular-nums">
+                  <template v-if="latestFormatted.disk">
+                    <span>{{ latestFormatted.disk.value }}</span>
+                    <span>{{ latestFormatted.disk.unit }}</span>
+                  </template>
+                  <span v-else>-</span>
+                  <span>·</span>
+                  <template v-if="latestFormatted.diskTotal">
+                    <span>{{ latestFormatted.diskTotal.value }}</span>
+                    <span>{{ latestFormatted.diskTotal.unit }}</span>
+                  </template>
+                  <span v-else>-</span>
+                </div>
               </div>
+            </template>
+            <div class="h-48">
+              <VChart :option="diskChartOption" autoresize />
             </div>
-          </template>
-          <div class="h-48">
-            <VChart :option="diskChartOption" autoresize />
-          </div>
-        </CardX>
+          </CardX>
 
-        <!-- 网络卡片 -->
-        <CardX
-          size="small"
-          class="h-full border-none transition-all rounded-md"
-          :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
-          content-class="mt-auto"
-        >
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span class="text-base font-bold">网络</span>
-              <div class="text-xs flex gap-2 items-baseline tabular-nums">
-                <span>
-                  <Icon icon="tabler:chevron-up" class="inline-icon mr-0.5" /><template v-if="latestFormatted.netOut">{{ latestFormatted.netOut.value }} {{ latestFormatted.netOut.unit }}/s</template><template v-else>-</template>
+          <!-- 网络卡片 -->
+          <CardX
+            size="small"
+            class="h-full border-none transition-all rounded-md"
+            :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+            content-class="mt-auto"
+          >
+            <template #header>
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold">网络</span>
+                <div class="text-xs flex gap-2 items-baseline tabular-nums">
+                  <span>
+                    <Icon icon="tabler:chevron-up" class="inline-icon mr-0.5" /><template v-if="latestFormatted.netOut">{{ latestFormatted.netOut.value }} {{ latestFormatted.netOut.unit }}/s</template><template v-else>-</template>
+                  </span>
+                  <span>
+                    <Icon icon="tabler:chevron-down" class="inline-icon mr-0.5" /><template v-if="latestFormatted.netIn">{{ latestFormatted.netIn.value }} {{ latestFormatted.netIn.unit }}/s</template><template v-else>-</template>
+                  </span>
+                </div>
+              </div>
+            </template>
+            <div class="h-48">
+              <VChart :option="networkChartOption" autoresize />
+            </div>
+          </CardX>
+
+          <!-- 连接数卡片 -->
+          <CardX
+            size="small"
+            class="h-full border-none transition-all rounded-md"
+            :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+            content-class="mt-auto"
+          >
+            <template #header>
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold">连接</span>
+                <div class="text-xs flex gap-1 items-baseline tabular-nums">
+                  <span>TCP: {{ latestStatus?.connections ?? '-' }}</span>
+                  <span>·</span>
+                  <span>UDP: {{ latestStatus?.connections_udp ?? '-' }}</span>
+                </div>
+              </div>
+            </template>
+            <div class="h-48">
+              <VChart :option="connectionsChartOption" autoresize />
+            </div>
+          </CardX>
+
+          <!-- 进程卡片 -->
+          <CardX
+            size="small"
+            class="h-full border-none transition-all rounded-md"
+            :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
+            content-class="mt-auto"
+          >
+            <template #header>
+              <div class="flex items-center justify-between">
+                <span class="text-base font-bold">进程</span>
+                <span class="text-xs tabular-nums">
+                  {{ latestStatus?.process ?? '-' }}
                 </span>
-                <span>
-                  <Icon icon="tabler:chevron-down" class="inline-icon mr-0.5" /><template v-if="latestFormatted.netIn">{{ latestFormatted.netIn.value }} {{ latestFormatted.netIn.unit }}/s</template><template v-else>-</template>
-                </span>
               </div>
+            </template>
+            <div class="h-48">
+              <VChart :option="processChartOption" autoresize />
             </div>
-          </template>
-          <div class="h-48">
-            <VChart :option="networkChartOption" autoresize />
-          </div>
-        </CardX>
-
-        <!-- 连接数卡片 -->
-        <CardX
-          size="small"
-          class="h-full border-none transition-all rounded-md"
-          :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
-          content-class="mt-auto"
-        >
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span class="text-base font-bold">连接</span>
-              <div class="text-xs flex gap-1 items-baseline tabular-nums">
-                <span>TCP: {{ latestStatus?.connections ?? '-' }}</span>
-                <span>·</span>
-                <span>UDP: {{ latestStatus?.connections_udp ?? '-' }}</span>
-              </div>
-            </div>
-          </template>
-          <div class="h-48">
-            <VChart :option="connectionsChartOption" autoresize />
-          </div>
-        </CardX>
-
-        <!-- 进程卡片 -->
-        <CardX
-          size="small"
-          class="h-full border-none transition-all rounded-md"
-          :class="pickSurfaceClass('bg-background/60 hover:bg-background', 'bg-background/50 hover:bg-background backdrop-blur-xs')"
-          content-class="mt-auto"
-        >
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span class="text-base font-bold">进程</span>
-              <span class="text-xs tabular-nums">
-                {{ latestStatus?.process ?? '-' }}
-              </span>
-            </div>
-          </template>
-          <div class="h-48">
-            <VChart :option="processChartOption" autoresize />
-          </div>
-        </CardX>
+          </CardX>
+        </div>
       </div>
     </Spinner>
   </div>

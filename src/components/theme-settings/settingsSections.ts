@@ -1,4 +1,4 @@
-import type { SettingsSectionId, ThemeSettingFieldKey, ThemeSettingsFormValues } from './types'
+import type { SettingsSectionId, ThemeSettingFieldKey } from './types'
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId
@@ -69,35 +69,3 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
 ] as const
-
-export function getDirtySectionIds(
-  draft: ThemeSettingsFormValues | null | undefined,
-  saved: ThemeSettingsFormValues | null | undefined,
-): SettingsSectionId[] {
-  if (!draft || !saved)
-    return []
-
-  const dirty: SettingsSectionId[] = []
-  for (const section of SETTINGS_SECTIONS) {
-    if (section.keys.some(key => !Object.is(draft[key], saved[key])))
-      dirty.push(section.id)
-  }
-  return dirty
-}
-
-export function getDirtyFieldCount(
-  draft: ThemeSettingsFormValues | null | undefined,
-  saved: ThemeSettingsFormValues | null | undefined,
-): number {
-  if (!draft || !saved)
-    return 0
-
-  let count = 0
-  for (const section of SETTINGS_SECTIONS) {
-    for (const key of section.keys) {
-      if (!Object.is(draft[key], saved[key]))
-        count++
-    }
-  }
-  return count
-}

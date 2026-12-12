@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NodeData } from '@/stores/nodes'
-import { computed, ref } from 'vue'
+import { computed, watch } from 'vue'
 import NodeListRow from '@/components/NodeListRow.vue'
 import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
 import { useNodeListTransition } from '@/composables/useNodeListTransition'
@@ -97,8 +97,8 @@ const columns: ColumnConfig[] = [
   },
 ]
 
-const sortKey = ref<string>('')
-const sortDir = ref<1 | -1>(1)
+const sortKey = defineModel<string>('sortKey', { default: '' })
+const sortDir = defineModel<1 | -1>('sortDir', { default: 1 })
 const nameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 const RESOURCE_SORT_KEYS = new Set([
   'cpu',
@@ -118,6 +118,11 @@ const visibleColumns = computed(() => columns.filter((col) => {
   return true
 }))
 const offlineOverlayColumnStart = computed(() => visibleColumns.value.findIndex(col => col.key === 'name') + 1)
+
+watch(visibleColumns, (cols) => {
+  if (sortKey.value && !cols.some(col => col.key === sortKey.value && col.sortable))
+    sortKey.value = ''
+}, { immediate: true })
 
 function getInitialSortDir(col: ColumnConfig): 1 | -1 {
   return ['status', 'os', 'name'].includes(col.key)

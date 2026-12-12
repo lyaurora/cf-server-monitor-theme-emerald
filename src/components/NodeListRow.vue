@@ -102,7 +102,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
             </RouterLink>
             <span v-else class="truncate">{{ node.name }}</span>
           </div>
-          <div v-if="node.uptime || priceTags.length" class="text-[11px] text-muted-foreground/70 truncate">
+          <div v-if="node.uptime || priceTags.length" class="text-[11px] text-muted-foreground truncate">
             <span v-if="node.uptime">{{ formatUptime(node.uptime) }}</span>
             <span v-for="(tag, tagIndex) in priceTags" :key="tagIndex" :class="(node.uptime > 0 || tagIndex > 0) && 'ml-1'">
               <template v-if="tag.highlightValue">
@@ -159,7 +159,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
 
         <!-- 内存 -->
         <div v-else-if="col.key === 'mem'" class="group tabular-nums" :class="[!node.online && 'blur-sm opacity-30']">
-          <DataTooltip placement="top" class="block" :disabled="node.swap_total == null || node.swap_total <= 0">
+          <DataTooltip placement="cursor" class="block" :disabled="node.swap_total == null || node.swap_total <= 0">
             <div class="space-y-1">
               <div class="text-[10px] text-muted-foreground truncate">
                 <span class="inline group-hover:hidden">
@@ -203,7 +203,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
 
         <!-- 流量 -->
         <div v-else-if="col.key === 'traffic'" class="group tabular-nums" :class="[!node.online && 'blur-sm opacity-30']">
-          <DataTooltip v-if="node.showTraffic !== false" placement="top" class="flex items-center gap-2" content-class="mb-1.5">
+          <DataTooltip v-if="node.showTraffic !== false" placement="cursor" class="flex items-center gap-2">
             <div class="space-y-1 w-full">
               <div class="text-[10px] text-muted-foreground truncate">
                 <span class="inline group-hover:hidden">

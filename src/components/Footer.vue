@@ -1,28 +1,15 @@
 <script setup lang="ts">
-import type { VersionInfo } from '@/utils/api'
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import { DataTooltip } from '@/components/ui/data-tooltip'
 import VisitorInfoCard from '@/components/VisitorInfoCard.vue'
 import { useAppStore } from '@/stores/app'
-import { getVersion } from '@/utils/api'
 
 const appStore = useAppStore()
 
 const buildVersion = __BUILD_VERSION__
 const buildGitHash = __BUILD_GIT_HASH__
 
-const serverVersion = ref<VersionInfo | null>(null)
-
-onMounted(async () => {
-  try {
-    serverVersion.value = await getVersion()
-  }
-  catch {
-    // 静默失败
-  }
-})
-
-const formattedServerVersion = computed(() => serverVersion.value?.version ?? null)
+const formattedServerVersion = computed(() => appStore.publicSettings?.serverVersion || '')
 
 const showIcp = computed(() => appStore.icpEnabled && Boolean(appStore.icpNumber.trim()))
 const showPolice = computed(() => appStore.policeEnabled && Boolean(appStore.policeNumber.trim()))
@@ -41,7 +28,7 @@ const showFiling = computed(() => showIcp.value || showPolice.value)
         <DataTooltip
           as="span"
           placement="top"
-          :content="formattedServerVersion ?? ''"
+          :content="formattedServerVersion"
         >
           <a
             href="https://github.com/huilang-me/CF-Server-Monitor" target="_blank" rel="noopener noreferrer"
@@ -57,6 +44,7 @@ const showFiling = computed(() => showIcp.value || showPolice.value)
           as="span"
           placement="top"
           :content="`v${buildVersion}\n${buildGitHash}`"
+          content-class="whitespace-pre text-center"
         >
           <a
             href="https://github.com/lyaurora/cf-server-monitor-theme-emerald" target="_blank" rel="noopener noreferrer"
@@ -70,7 +58,7 @@ const showFiling = computed(() => showIcp.value || showPolice.value)
 
     <div
       v-if="showFiling"
-      class="flex flex-wrap gap-2 items-center justify-center sm:flex-shrink-0"
+      class="flex flex-wrap gap-2 items-center justify-center"
       :class="appStore.visitorInfoCardEnabled && 'pb-7'"
     >
       <a

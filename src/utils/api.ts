@@ -272,12 +272,8 @@ export interface PublicSettings {
   record_preserve_time: number
   long_history_points: number
   sitename: string
+  serverVersion: string
   themeSettings: ThemeSettings
-}
-
-export interface VersionInfo {
-  hash: string
-  version: string
 }
 
 interface HistoryRow extends Record<string, unknown> {
@@ -1884,13 +1880,9 @@ export async function getPublicSettings(): Promise<PublicSettings> {
     record_preserve_time: historyHours,
     long_history_points: longHistoryPoints,
     sitename: config.site_title || document.title || 'CF Server Monitor',
+    serverVersion: config.version || '',
     themeSettings: adaptThemeOptions(config.theme_options, preferredTheme),
   }
 }
 
-export async function getVersion(): Promise<VersionInfo> {
-  const config = cachedSiteConfig ?? await fetchSiteConfig()
-  return { version: config.version || '', hash: '' }
-}
-
-export { request as cfRequest, enabled as isEnabledValue }
+export { enabled as isEnabledValue }

@@ -1,23 +1,31 @@
-<script lang="ts" setup>
+<script setup lang="ts">
 import type { ToasterProps } from 'vue-sonner'
-
 import { Icon } from '@iconify/vue'
+import { reactiveOmit } from '@vueuse/core'
 import { Toaster as Sonner } from 'vue-sonner'
 import { cn } from '@/lib/utils'
 import 'vue-sonner/style.css'
 
+defineOptions({
+  inheritAttrs: false,
+})
+
 const props = defineProps<ToasterProps>()
+const delegatedProps = reactiveOmit(props, 'class', 'style')
 </script>
 
 <template>
   <Teleport to="body">
     <Sonner
-      :class="cn('toaster group', props.class)" :style="{
+      v-bind="{ ...$attrs, ...delegatedProps }"
+      :class="cn('toaster group', props.class)"
+      :style="{
         '--normal-bg': 'var(--popover)',
         '--normal-text': 'var(--popover-foreground)',
         '--normal-border': 'var(--border)',
         '--border-radius': 'var(--radius)',
-      }" v-bind="props"
+        ...props.style,
+      }"
     >
       <template #success-icon>
         <Icon icon="lucide:circle-check" class="size-4" />
@@ -33,7 +41,7 @@ const props = defineProps<ToasterProps>()
       </template>
       <template #loading-icon>
         <div>
-          <Icon icon="lucide:loader-2" class="size-4 animate-spin" />
+          <Icon icon="lucide:loader-2" class="size-4 animate-spin motion-reduce:animate-none" />
         </div>
       </template>
       <template #close-icon>

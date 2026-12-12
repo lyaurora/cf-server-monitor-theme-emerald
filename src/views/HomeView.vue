@@ -54,6 +54,8 @@ onDeactivated(() => {
 const searchText = ref('')
 const debouncedSearchText = ref('')
 const showOfflineOnly = ref(false)
+const listSortKey = ref<string>('')
+const listSortDir = ref<1 | -1>(1)
 
 const updateDebouncedSearch = useDebounceFn((value: string) => {
   debouncedSearchText.value = value
@@ -280,6 +282,8 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
             </TransitionGroup>
             <NodeList
               v-else-if="nodeList.length !== 0 && appStore.nodeViewMode === 'list'"
+              v-model:sort-key="listSortKey"
+              v-model:sort-dir="listSortDir"
               :nodes="nodeList"
               :transition-key="appStore.nodeSelectedGroup"
               @click="handleNodeClick"

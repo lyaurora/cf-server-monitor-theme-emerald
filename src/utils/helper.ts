@@ -39,22 +39,6 @@ const DEFAULT_BYTE_DECIMALS: ByteDecimalsConfig = {
 }
 
 /**
- * 格式化字节数为可读单位
- * @param bytes 字节数
- * @param decimals 小数位数
- * @returns 格式化后的字符串，如 "1.5 GB"
- */
-export function formatBytes(bytes: number, decimals = 1): string {
-  if (!Number.isFinite(bytes) || bytes <= 0)
-    return '0 B'
-
-  const k = 1024
-  const i = Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(k)), 0), BYTE_UNITS.length - 1)
-  const unit = BYTE_UNITS[i] ?? LAST_BYTE_UNIT
-  return `${(bytes / k ** i).toFixed(decimals)} ${unit}`
-}
-
-/**
  * 格式化字节数为可读单位（支持自定义精度配置）
  * @param bytes 字节数
  * @param config 精度配置

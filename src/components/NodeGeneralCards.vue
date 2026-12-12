@@ -200,7 +200,15 @@ const financeSummaryItems = computed(() => [
       ]
     : []),
 ])
-const financeHeadline = computed(() => remainingValueNodes.value.length ? formattedRemainingValue.value : formattedMonthlyAverageCost.value)
+const financeHeadline = computed(() => {
+  const headline = remainingValueNodes.value.length
+    ? formattedRemainingValue.value
+    : formattedMonthlyAverageCost.value
+  return {
+    ...headline,
+    symbol: getCurrencyOptionSymbol(exchangeRateBaseCurrency.value),
+  }
+})
 const exchangeRateRows = computed(() => financeRateCurrencies.map((currency) => {
   const baseRate = exchangeRates.value[exchangeRateBaseCurrency.value] || 1
   const targetRate = exchangeRates.value[currency] || 1
@@ -208,7 +216,7 @@ const exchangeRateRows = computed(() => financeRateCurrencies.map((currency) => 
 
   return {
     currency,
-    targetSymbol: financeHelper.CURRENCY_SYMBOLS[currency],
+    targetSymbol: getCurrencyOptionSymbol(currency),
     rate: new Intl.NumberFormat('zh-CN', {
       maximumFractionDigits: 6,
       minimumFractionDigits: 6,

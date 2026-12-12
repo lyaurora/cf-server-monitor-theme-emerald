@@ -228,7 +228,7 @@ function openPingDialog() {
         <div class="relative text-[11px] text-muted-foreground">
           <div
             v-if="!props.node.online"
-            class="absolute inset-0 z-10 flex flex-col items-center justify-center space-y-1"
+            class="absolute inset-0 z-2 flex flex-col items-center justify-center space-y-1"
           >
             <span class="text-sm text-red-600 dark:text-red-400">离线</span>
             <div>{{ offlineTime }}</div>
@@ -292,7 +292,7 @@ function openPingDialog() {
             <div v-if="nodesStore.showThreeNetDetails" class="flex flex-col gap-2">
               <!-- History reacts to its own store; CPU/traffic updates need not redraw these rows. -->
               <NodePingRow
-                v-for="(line, index) in pingLines" :key="`${index}-${line}`"
+                v-for="(line, index) in pingLines" :key="line"
                 v-memo="[props.node.uuid, props.node.ping, pingLines.join(',')]"
                 :node="props.node" :line-key="line" :index="index" :lines="pingLines"
                 @ping-click="openPingDialog"
