@@ -236,24 +236,42 @@ function getNodeItemTransitionStyle(index: number): Record<string, string> {
                 <Icon icon="tabler:table" :width="14" :height="14" />
               </Button>
               <div
-                class="group/search relative z-1 h-8 w-8 transition-all focus-within:w-48 sm:focus-within:w-60"
-                :class="searchText && 'w-48 sm:w-60'"
+                class="relative h-8 w-8 shrink-0 sm:focus-within:w-60"
+                :class="[
+                  !appStore.disablePageAnimation && 'sm:transition-[width] motion-reduce:transition-none',
+                  searchText && 'sm:w-60',
+                ]"
               >
-                <Input
-                  v-model="searchText" placeholder="搜索节点名称、地区、系统" aria-label="搜索节点"
-                  class="h-8 w-full rounded-md border-none shadow-none pl-2.5 pr-0 placeholder:text-transparent group-focus-within/search:pl-7.5 group-focus-within/search:pr-8 group-focus-within/search:placeholder:text-muted-foreground focus:!ring-emerald-500/10"
-                  :class="[pickSurfaceClass('bg-background hover:!bg-background/95 focus:!bg-background', 'bg-background/50 hover:!bg-background/60 focus:!bg-background/80 backdrop-blur-xs'), searchText && '!pl-7.5 !pr-8 placeholder:!text-muted-foreground']"
-                />
-                <Button
-                  v-if="searchText" variant="ghost" size="icon-sm" aria-label="清除搜索"
-                  class="absolute right-0 top-0 h-8 w-8" @click="searchText = ''"
+                <div
+                  class="group/search absolute right-0 top-0 z-2 h-8 w-8 focus-within:w-44 sm:static sm:w-full sm:focus-within:w-full"
+                  :class="[
+                    !appStore.disablePageAnimation && 'transition-[width] motion-reduce:transition-none',
+                    searchText && 'w-44 sm:w-full',
+                  ]"
                 >
-                  <Icon icon="tabler:x" :width="14" :height="14" />
-                </Button>
-                <Icon
-                  icon="tabler:search" :width="14" :height="14"
-                  class="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                />
+                  <Input
+                    v-model="searchText" placeholder="搜索节点名称、地区、系统" aria-label="搜索节点"
+                    class="h-8 w-full rounded-md border-none shadow-none pl-2.5 pr-0 placeholder:text-transparent group-focus-within/search:pl-7.5 group-focus-within/search:pr-8 group-focus-within/search:placeholder:text-muted-foreground focus:!ring-emerald-500/10"
+                    :class="[
+                      pickSurfaceClass(
+                        'bg-background hover:!bg-background/95 focus:!bg-background',
+                        'bg-background/50 hover:!bg-background/60 focus:!bg-background/80 max-sm:group-focus-within/search:!bg-background/92 backdrop-blur-xs max-sm:group-focus-within/search:backdrop-blur-md',
+                      ),
+                      searchText && '!pl-7.5 !pr-8 placeholder:!text-muted-foreground',
+                      searchText && pickSurfaceClass('', 'max-sm:!bg-background/92 max-sm:backdrop-blur-md'),
+                    ]"
+                  />
+                  <Button
+                    v-if="searchText" variant="ghost" size="icon-sm" aria-label="清除搜索"
+                    class="absolute right-0 top-0 h-8 w-8" @click="searchText = ''"
+                  >
+                    <Icon icon="tabler:x" :width="14" :height="14" />
+                  </Button>
+                  <Icon
+                    icon="tabler:search" :width="14" :height="14"
+                    class="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                </div>
               </div>
             </div>
           </div>

@@ -361,11 +361,12 @@ onMounted(async () => {
         <CardX
           :id="financePanelId" :inert="!openFinanceCard" :aria-hidden="!openFinanceCard"
           hoverable
-          class="absolute top-0 z-20 min-h-42 w-[min(calc(100vw-2rem),22rem)] -translate-y-[25%] rounded-md border-none shadow-[0_0_20px,0_0_0_1px] shadow-emerald-600/10 transition-all"
+          class="absolute top-full z-20 mt-2 min-h-42 w-[min(calc(100vw-2rem),22rem)] origin-top rounded-md border-none shadow-[0_0_20px,0_0_0_1px] shadow-emerald-600/10"
           :class="[
+            !appStore.disablePageAnimation && 'transition-all motion-reduce:transition-none',
             pickSurfaceClass('bg-background', 'bg-background/85 backdrop-blur-xl'),
             financePopoverPositionClass,
-            openFinanceCard ? 'opacity-100 scale-100 -translate-y-[5%]' : 'opacity-0 pointer-events-none scale-50',
+            openFinanceCard ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 pointer-events-none scale-95 -translate-y-1',
           ]"
           content-class="flex flex-1 flex-col !p-4"
         >
