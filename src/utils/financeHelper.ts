@@ -317,6 +317,12 @@ export function calculateRemainingValueCNY(
   return 0
 }
 
+export function getFinanceCurrencySymbol(currency: CurrencyCode): string {
+  return currency === 'JPY'
+    ? '¥'
+    : CURRENCY_SYMBOLS[currency]
+}
+
 export function formatFinanceAmount(amount: number, currency: CurrencyCode): {
   currency: CurrencyCode
   symbol: string
@@ -337,7 +343,7 @@ export function formatFinanceAmount(amount: number, currency: CurrencyCode): {
 
   return {
     currency,
-    symbol: CURRENCY_SYMBOLS[currency],
+    symbol: getFinanceCurrencySymbol(currency),
     value,
   }
 }

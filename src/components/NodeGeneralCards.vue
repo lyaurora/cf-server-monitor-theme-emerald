@@ -55,13 +55,7 @@ const currencyMenuOpen = ref(false)
 const financeWrapperRef = ref<HTMLElement | null>(null)
 const financeTriggerId = useId()
 const financePanelId = useId()
-const currentCurrencySymbol = computed(() => getCurrencyOptionSymbol(exchangeRateBaseCurrency.value))
-
-function getCurrencyOptionSymbol(currency: CurrencyCode): string {
-  return currency === 'JPY'
-    ? '¥'
-    : financeHelper.CURRENCY_SYMBOLS[currency]
-}
+const currentCurrencySymbol = computed(() => financeHelper.getFinanceCurrencySymbol(exchangeRateBaseCurrency.value))
 
 watch(openFinanceCard, (open) => {
   if (!open)
@@ -200,15 +194,9 @@ const financeSummaryItems = computed(() => [
       ]
     : []),
 ])
-const financeHeadline = computed(() => {
-  const headline = remainingValueNodes.value.length
-    ? formattedRemainingValue.value
-    : formattedMonthlyAverageCost.value
-  return {
-    ...headline,
-    symbol: getCurrencyOptionSymbol(exchangeRateBaseCurrency.value),
-  }
-})
+const financeHeadline = computed(() => remainingValueNodes.value.length
+  ? formattedRemainingValue.value
+  : formattedMonthlyAverageCost.value)
 const exchangeRateRows = computed(() => financeRateCurrencies.map((currency) => {
   const baseRate = exchangeRates.value[exchangeRateBaseCurrency.value] || 1
   const targetRate = exchangeRates.value[currency] || 1
@@ -216,7 +204,7 @@ const exchangeRateRows = computed(() => financeRateCurrencies.map((currency) => 
 
   return {
     currency,
-    targetSymbol: getCurrencyOptionSymbol(currency),
+    targetSymbol: financeHelper.getFinanceCurrencySymbol(currency),
     rate: new Intl.NumberFormat('zh-CN', {
       maximumFractionDigits: 6,
       minimumFractionDigits: 6,
@@ -450,7 +438,7 @@ onMounted(async () => {
                           :class="currency === exchangeRateBaseCurrency && 'bg-accent font-medium'"
                         >
                           <span class="flex items-center gap-1.5">
-                            <span class="inline-block w-7 text-[10.5px] text-muted-foreground">{{ getCurrencyOptionSymbol(currency) }}</span>
+                            <span class="inline-block w-7 text-[10.5px] text-muted-foreground">{{ financeHelper.getFinanceCurrencySymbol(currency) }}</span>
                             <span>{{ currency }}</span>
                           </span>
                           <DropdownMenuItemIndicator class="inline-flex items-center">

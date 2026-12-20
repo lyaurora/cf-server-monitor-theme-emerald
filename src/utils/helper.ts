@@ -49,6 +49,22 @@ export function formatBytesWithConfig(bytes: number, config?: ByteDecimalsConfig
   return `${value} ${unit}`
 }
 
+function getByteUnitDecimals(unitKey: (typeof BYTE_UNITS)[number] | undefined, config: ByteDecimalsConfig): number | undefined {
+  if (!unitKey)
+    return 1
+  return (unitKey === 'TB' || unitKey === 'PB')
+    ? config.TB
+    : config[unitKey as keyof ByteDecimalsConfig]
+}
+
+function findNextEnabledByteUnitIndex(fromIndex: number, config: ByteDecimalsConfig): number {
+  for (let j = fromIndex; j < BYTE_UNITS.length; j++) {
+    if (getByteUnitDecimals(BYTE_UNITS[j], config) !== -1)
+      return j
+  }
+  return -1
+}
+
 /**
  * 格式化字节数为分离的数值和单位（支持自定义精度配置）
  * @param bytes 字节数
@@ -68,37 +84,43 @@ export function formatBytesSplit(bytes: number, config?: ByteDecimalsConfig): { 
   }
 
   const k = 1024
-  const i = Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(k)), 0), BYTE_UNITS.length - 1)
+  let i = Math.min(Math.max(Math.floor(Math.log(bytes) / Math.log(k)), 0), BYTE_UNITS.length - 1)
 
-  const unitKey = BYTE_UNITS[i]
-  const decimals = (unitKey === 'TB' || unitKey === 'PB')
-    ? mergedConfig.TB
-    : mergedConfig[unitKey as keyof ByteDecimalsConfig]
-
-  if (decimals === -1) {
-    for (let j = i + 1; j < BYTE_UNITS.length; j++) {
-      const nextUnitKey = BYTE_UNITS[j]
-      const nextDecimals = (nextUnitKey === 'TB' || nextUnitKey === 'PB')
-        ? mergedConfig.TB
-        : mergedConfig[nextUnitKey as keyof ByteDecimalsConfig]
-      if (nextDecimals !== -1) {
-        const unit = BYTE_UNITS[j]
-        return {
-          value: (bytes / k ** j).toFixed(nextDecimals),
-          unit: `${unit}`,
-        }
-      }
-    }
-    const unit = BYTE_UNITS[i] ?? LAST_BYTE_UNIT
-    return {
-      value: (bytes / k ** i).toFixed(1),
-      unit: `${unit}`,
-    }
+  if (getByteUnitDecimals(BYTE_UNITS[i], mergedConfig) === -1) {
+    const nextEnabled = findNextEnabledByteUnitIndex(i + 1, mergedConfig)
+    if (nextEnabled !== -1)
+      i = nextEnabled
   }
 
+  while (i < BYTE_UNITS.length - 1) {
+    const rawDecimals = getByteUnitDecimals(BYTE_UNITS[i], mergedConfig)
+    const decimals = rawDecimals === undefined || rawDecimals === -1
+      ? 1
+      : rawDecimals
+    const formatted = (bytes / k ** i).toFixed(decimals)
+    if (Number(formatted) < k) {
+      return {
+        value: formatted,
+        unit: `${BYTE_UNITS[i] ?? LAST_BYTE_UNIT}`,
+      }
+    }
+    const nextEnabled = findNextEnabledByteUnitIndex(i + 1, mergedConfig)
+    if (nextEnabled === -1) {
+      return {
+        value: formatted,
+        unit: `${BYTE_UNITS[i] ?? LAST_BYTE_UNIT}`,
+      }
+    }
+    i = nextEnabled
+  }
+
+  const lastRawDecimals = getByteUnitDecimals(BYTE_UNITS[i], mergedConfig)
+  const lastDecimals = lastRawDecimals === undefined || lastRawDecimals === -1
+    ? 1
+    : lastRawDecimals
   const unit = BYTE_UNITS[i] ?? LAST_BYTE_UNIT
   return {
-    value: (bytes / k ** i).toFixed(decimals),
+    value: (bytes / k ** i).toFixed(lastDecimals),
     unit: `${unit}`,
   }
 }

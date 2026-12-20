@@ -209,34 +209,38 @@ export function formatPrice(price: number, currency: string = '￥', lang: 'zh-C
   return `${symbol}${numericPrice}`
 }
 
+const SHORT_BILLING_CYCLE_TEXTS: Record<Exclude<BillingCycleType, 'once' | 'custom'>, string> = {
+  monthly: 'M',
+  quarterly: 'Q',
+  semi_annual: '6M',
+  annual: 'Y',
+  biennial: '2Y',
+  triennial: '3Y',
+  quadrennial: '4Y',
+  quinquennial: '5Y',
+}
+
 function getBillingCycleShortText(billingCycle: number): string {
   const days = Number(billingCycle)
   if (days === -1 || days <= 0 || !Number.isFinite(days))
     return 'once'
-  if (days === 90)
-    return 'Q'
-  if (days === 180)
-    return '6M'
-  if (days > 0 && days % 365 === 0) {
+
+  const cycleType = parseBillingCycleType(days)
+  if (cycleType !== 'once' && cycleType !== 'custom')
+    return SHORT_BILLING_CYCLE_TEXTS[cycleType]
+
+  if (days % 365 === 0) {
     const years = days / 365
     return years === 1
       ? 'Y'
       : `${years}Y`
   }
-  if (days > 0 && days % 30 === 0) {
+  if (days % 30 === 0) {
     const months = days / 30
     return months === 1
       ? 'M'
       : `${months}M`
   }
-  if (days >= 360)
-    return 'Y'
-  if (days >= 175)
-    return '6M'
-  if (days >= 87)
-    return 'Q'
-  if (days >= 27)
-    return 'M'
   return `${days}D`
 }
 

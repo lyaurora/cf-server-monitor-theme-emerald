@@ -6,7 +6,7 @@ import { useBackgroundSurface } from '@/composables/useBackgroundSurface'
 import { useNodeListTransition } from '@/composables/useNodeListTransition'
 import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
-import { getCustomTags, getTrafficUsedPercentage } from '@/utils/nodeHelper'
+import { getCustomTags, getTrafficUsed, getTrafficUsedPercentage, showTrafficProgress } from '@/utils/nodeHelper'
 import { getOSName } from '@/utils/osImageHelper'
 
 interface ColumnConfig {
@@ -188,7 +188,30 @@ const sortedNodes = computed(() => {
       case 'cpu': return dir * ((a.cpu ?? 0) - (b.cpu ?? 0))
       case 'mem': return dir * ((a.ram ?? 0) / (a.mem_total || 1) - (b.ram ?? 0) / (b.mem_total || 1))
       case 'disk': return dir * ((a.disk ?? 0) / (a.disk_total || 1) - (b.disk ?? 0) / (b.disk_total || 1))
-      case 'traffic': return dir * (getTrafficUsedPercentage(a) - getTrafficUsedPercentage(b))
+      case 'traffic': {
+        const aShowTraffic = a.showTraffic !== false
+        const bShowTraffic = b.showTraffic !== false
+        if (aShowTraffic !== bShowTraffic) {
+          return aShowTraffic
+            ? -1
+            : 1
+        }
+        if (!aShowTraffic && !bShowTraffic)
+          return 0
+        const aHasQuota = showTrafficProgress(a)
+        const bHasQuota = showTrafficProgress(b)
+        if (aHasQuota !== bHasQuota) {
+          return aHasQuota
+            ? -1
+            : 1
+        }
+        if (aHasQuota && bHasQuota) {
+          const pctDiff = getTrafficUsedPercentage(a) - getTrafficUsedPercentage(b)
+          if (pctDiff !== 0)
+            return dir * pctDiff
+        }
+        return dir * (getTrafficUsed(a) - getTrafficUsed(b))
+      }
       case 'rate':
         return dir * (((a.net_out ?? 0) + (a.net_in ?? 0)) - ((b.net_out ?? 0) + (b.net_in ?? 0)))
       default: return 0
