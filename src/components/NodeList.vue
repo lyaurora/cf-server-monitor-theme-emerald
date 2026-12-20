@@ -50,13 +50,13 @@ const columns: ColumnConfig[] = [
   {
     key: 'name',
     label: '节点',
-    width: 'minmax(150px, 0.8fr)',
+    width: 'minmax(150px, 1fr)',
     sortable: true,
   },
   {
     key: 'tags',
     label: '标签',
-    width: 'minmax(120px, 0.8fr)',
+    width: 'minmax(88px, 0.45fr)',
     sortable: false,
   },
   {

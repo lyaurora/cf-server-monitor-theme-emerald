@@ -145,9 +145,8 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
         <div v-else-if="col.key === 'cpu'" class="group tabular-nums" :class="[!node.online && 'blur-sm opacity-30']">
           <div class="space-y-1">
             <div class="text-[10px] text-muted-foreground truncate">
-              <span class="flex items-center justify-between gap-1 group-hover:hidden">
-                <span class="shrink-0">{{ (node.cpu ?? 0).toFixed(1) }}%</span>
-                <span v-if="cpuCores > 0" class="min-w-0 truncate">{{ cpuCores }}核</span>
+              <span class="block truncate group-hover:hidden">
+                {{ (node.cpu ?? 0).toFixed(1) }}%<template v-if="cpuCores > 0"><span class="mx-0.5" aria-hidden="true">·</span>{{ cpuCores }}核</template>
               </span>
               <span class="hidden truncate group-hover:block">
                 {{ (node.load ?? 0).toFixed(2) }}, {{ (node.load5 ?? 0).toFixed(2) }}, {{ (node.load15 ?? 0).toFixed(2) }}
