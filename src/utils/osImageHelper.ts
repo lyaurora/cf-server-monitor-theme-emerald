@@ -219,6 +219,9 @@ function findOSConfig(osString: string): OSConfig {
   return defaultOSConfig
 }
 
+/** 深色模式下统一为系统图标提供柔和微光提亮，保证各发行版图标在深色玻璃表面视觉一致且清晰 */
+export const OS_ICON_DARK_CLASS = 'dark:brightness-135 dark:saturate-120 dark:drop-shadow-[0_0_2.5px_rgba(255,255,255,0.45)]'
+
 /**
  * 根据输入字符串匹配返回操作系统图像路径
  * @param osString - 操作系统相关的字符串

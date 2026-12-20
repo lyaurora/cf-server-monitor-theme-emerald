@@ -14,7 +14,7 @@ import { useNodesStore } from '@/stores/nodes'
 import { getApiAssetUrl, resolvePingLines } from '@/utils/api'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatDateTime, formatUptimeWithFormat, getStatus } from '@/utils/helper'
 import { formatOfflineTime, getCustomTags, getRemainingTimeTagClass, getTrafficLevel, getTrafficUsed, getTrafficUsedPercentage, hasConfiguredPrice, hasRegion, showTrafficProgress } from '@/utils/nodeHelper'
-import { getOSImage, getOSName } from '@/utils/osImageHelper'
+import { getOSImage, getOSName, OS_ICON_DARK_CLASS } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { formatPriceWithCycle, getExpireStatus, getExpireText } from '@/utils/tagHelper'
 
@@ -129,7 +129,7 @@ function openPingDialog() {
 
     <template #header-extra>
       <div class="flex gap-2 items-center">
-        <img :src="getOSImage(props.node.os)" :alt="getOSName(props.node.os)" class="size-4">
+        <img :src="getOSImage(props.node.os)" :alt="getOSName(props.node.os)" class="size-4" :class="OS_ICON_DARK_CLASS">
         <img
           v-if="hasRegion(props.node.region)" :src="getApiAssetUrl(`flags/${getRegionCode(props.node.region).toLowerCase()}.svg`)"
           :alt="getRegionDisplayName(props.node.region)" class="size-5 shrink-0 rounded-sm drop-shadow-[0_0_2px_rgba(0,0,0,0.1)]"

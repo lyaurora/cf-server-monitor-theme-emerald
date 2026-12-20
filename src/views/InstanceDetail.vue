@@ -15,7 +15,7 @@ import { getApiAssetUrl } from '@/utils/api'
 import * as financeHelper from '@/utils/financeHelper'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatDateTime, formatUptimeWithFormat } from '@/utils/helper'
 import { getTrafficLevel, getTrafficUsed, getTrafficUsedPercentage, hasRegion, showTrafficProgress } from '@/utils/nodeHelper'
-import { getOSImage, getOSName } from '@/utils/osImageHelper'
+import { getOSImage, getOSName, OS_ICON_DARK_CLASS } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { formatPrice, getBillingCycleText, getExpireText, getExpireTextClass } from '@/utils/tagHelper'
 
@@ -474,7 +474,7 @@ const trafficProgressBgClass = computed(() => {
               <div class="flex min-w-0 gap-2 items-center">
                 <img
                   v-if="item.label === '操作系统'" :src="getOSImage(data.os)" :alt="getOSName(data.os)"
-                  class="size-5 shrink-0"
+                  class="size-5 shrink-0" :class="OS_ICON_DARK_CLASS"
                 >
                 <span class="text-xs sm:text-sm break-all">
                   {{ item.value }}

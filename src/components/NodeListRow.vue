@@ -14,7 +14,7 @@ import { useNodesStore } from '@/stores/nodes'
 import { getApiAssetUrl } from '@/utils/api'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatUptimeWithFormat, getStatus } from '@/utils/helper'
 import { formatOfflineTime, getCustomTags, getPriceTags, getRemainingTimeTagClass, getTrafficLevel, getTrafficUsed, getTrafficUsedPercentage, hasRegion, showTrafficProgress } from '@/utils/nodeHelper'
-import { getOSImage, getOSName } from '@/utils/osImageHelper'
+import { getOSImage, getOSName, OS_ICON_DARK_CLASS } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 
 interface ColumnConfig {
@@ -82,7 +82,7 @@ const offlineTime = computed(() => formatOfflineTime(props.node))
 
         <!-- 操作系统 -->
         <div v-else-if="col.key === 'os'" class="flex justify-center" :class="[!node.online && 'blur-sm opacity-30']">
-          <img :src="getOSImage(node.os)" :alt="getOSName(node.os)" class="size-4">
+          <img :src="getOSImage(node.os)" :alt="getOSName(node.os)" class="size-4" :class="OS_ICON_DARK_CLASS">
         </div>
 
         <!-- 节点名称 -->
