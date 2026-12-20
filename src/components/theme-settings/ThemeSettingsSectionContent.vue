@@ -153,8 +153,16 @@ const hasStoredAnnouncement = computed(() =>
   Boolean(props.modelValue.alertTitle.trim() || props.modelValue.alertContent.trim()),
 )
 
+const blurControlDisabled = computed(() => props.injectedBodyBackground || !props.modelValue.backgroundEnabled)
+const overlayControlDisabled = computed(() => !props.injectedBodyBackground && !props.modelValue.backgroundEnabled)
+
 const blurReadout = computed(() => {
   const val = props.modelValue.backgroundBlur
+  if (props.injectedBodyBackground) {
+    return val === 0
+      ? '原生壁纸不生效'
+      : `${val}px (原生壁纸不生效)`
+  }
   return val === 0
     ? '关闭 (0px)'
     : `${val}px`
@@ -720,7 +728,7 @@ onBeforeUnmount(() => {
             <span class="text-xs font-semibold tracking-tight text-foreground">背景模糊度</span>
             <div class="flex items-center gap-1.5">
               <button
-                v-if="modelValue.backgroundBlur !== 0"
+                v-if="!blurControlDisabled && modelValue.backgroundBlur !== 0"
                 type="button"
                 class="cursor-pointer text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
                 @click="setField('backgroundBlur', 0)"
@@ -738,6 +746,7 @@ onBeforeUnmount(() => {
               data-testid="settings-background-blur"
               aria-label="背景模糊度"
               :aria-valuetext="blurReadout"
+              :disabled="blurControlDisabled"
               :model-value="[modelValue.backgroundBlur]"
               :min="0"
               :max="100"
@@ -756,9 +765,19 @@ onBeforeUnmount(() => {
         <div class="space-y-2.5 border-t border-border/50 pt-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-semibold tracking-tight text-foreground">{{ injectedBodyBackground ? '背景额外遮罩' : '背景遮罩强度' }}</span>
-            <span class="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300">
-              {{ overlayReadout }}
-            </span>
+            <div class="flex items-center gap-1.5">
+              <button
+                v-if="!overlayControlDisabled && modelValue.backgroundOverlay !== 0"
+                type="button"
+                class="cursor-pointer text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                @click="setField('backgroundOverlay', 0)"
+              >
+                归零
+              </button>
+              <span class="inline-flex items-center rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300">
+                {{ overlayReadout }}
+              </span>
+            </div>
           </div>
 
           <div class="px-0.5">
@@ -766,8 +785,9 @@ onBeforeUnmount(() => {
               data-testid="settings-background-overlay"
               aria-label="背景遮罩强度"
               :aria-valuetext="overlayReadout"
-              :model-value="[modelValue.backgroundOverlay]"
-              :min="-100"
+              :disabled="overlayControlDisabled"
+              :model-value="[injectedBodyBackground ? Math.max(0, modelValue.backgroundOverlay) : modelValue.backgroundOverlay]"
+              :min="injectedBodyBackground ? 0 : -100"
               :max="100"
               :step="1"
               @update:model-value="handleOverlaySlider"
@@ -775,10 +795,13 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="flex items-center justify-between text-[10px] tabular-nums text-muted-foreground">
-            <span>{{ injectedBodyBackground ? '-100% 仅自定义背景' : '-100% 透明' }}</span>
+            <span>{{ injectedBodyBackground ? '0% 不额外叠加' : '-100% 透明' }}</span>
+            <span v-if="injectedBodyBackground">+50%</span>
             <button
+              v-else
               type="button"
-              class="cursor-pointer rounded px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
+              :disabled="overlayControlDisabled"
+              class="cursor-pointer rounded px-1.5 py-0.5 transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               :class="modelValue.backgroundOverlay === 0 && 'font-medium text-emerald-600 dark:text-emerald-400'"
               @click="setField('backgroundOverlay', 0)"
             >

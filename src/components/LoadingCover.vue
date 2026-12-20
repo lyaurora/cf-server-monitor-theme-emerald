@@ -13,7 +13,8 @@ const isDark = computed(() => appStore.isDark)
   >
     <div class="flex flex-col items-center gap-3 text-foreground">
       <span
-        class="inline-block size-7 animate-spin rounded-full border-2"
+        class="inline-block size-7 rounded-full border-2"
+        :class="!appStore.disablePageAnimation && 'animate-spin motion-reduce:animate-none'"
         style="border-color: color-mix(in srgb, currentColor 18%, transparent); border-top-color: currentColor;"
       />
       <span class="text-sm text-muted-foreground">正在加载…</span>

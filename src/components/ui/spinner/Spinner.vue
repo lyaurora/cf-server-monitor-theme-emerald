@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
 import { cn } from '@/lib/utils'
+import { useAppStore } from '@/stores/app'
 
 interface Props {
   size?: number | string
@@ -16,6 +17,8 @@ const props = withDefaults(defineProps<Props>(), {
   stroke: 2,
   show: true,
 })
+
+const appStore = useAppStore()
 
 function toSize(v: number | string) {
   return typeof v === 'number'
@@ -35,7 +38,8 @@ function toSize(v: number | string) {
       )"
     >
       <span
-        class="inline-block animate-spin rounded-full border-solid"
+        class="inline-block rounded-full border-solid"
+        :class="!appStore.disablePageAnimation && 'animate-spin motion-reduce:animate-none'"
         :style="{
           width: toSize(size),
           height: toSize(size),

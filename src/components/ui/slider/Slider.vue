@@ -33,13 +33,13 @@ const thumbValues = computed(() => {
     data-slot="slider"
     v-bind="forwarded"
     :class="cn(
-      'relative flex w-full touch-none select-none items-center data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col',
+      'relative flex w-full touch-none select-none items-center data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col',
       props.class,
     )"
   >
     <SliderTrack
       data-slot="slider-track"
-      class="relative grow cursor-pointer overflow-hidden rounded-full bg-foreground/15 dark:bg-white/15 data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5"
+      class="relative grow cursor-pointer overflow-hidden rounded-full bg-foreground/15 data-[disabled]:cursor-not-allowed dark:bg-white/15 data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5"
     >
       <SliderRange
         data-slot="slider-range"
@@ -53,7 +53,7 @@ const thumbValues = computed(() => {
       :aria-label="props.ariaLabel"
       :aria-labelledby="props.ariaLabelledby"
       :aria-valuetext="props.ariaValuetext"
-      class="block size-4 shrink-0 cursor-grab rounded-full border border-emerald-600 bg-background shadow-sm ring-emerald-500/35 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-none active:cursor-grabbing disabled:pointer-events-none disabled:opacity-50 dark:border-emerald-400"
+      class="block size-4 shrink-0 cursor-grab rounded-full border border-emerald-600 bg-background shadow-sm ring-emerald-500/35 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-none active:cursor-grabbing data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed dark:border-emerald-400"
     />
   </SliderRoot>
 </template>
