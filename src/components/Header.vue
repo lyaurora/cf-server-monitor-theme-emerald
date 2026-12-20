@@ -107,15 +107,8 @@ const sitename = computed(() => appStore.publicSettings?.sitename || initialTitl
 
 <template>
   <header
-    class="sticky top-0 z-10 border-b bg-origin-border bg-no-repeat"
-    :class="[
-      !appStore.disablePageAnimation && 'transition-colors duration-200 motion-reduce:transition-none',
-      isScrolled
-        ? 'bg-background/25 border-border/20 backdrop-blur-xl'
-        : appStore.backgroundEnabled
-          ? 'border-transparent bg-linear-to-b from-background/72 via-background/34 via-55% to-transparent dark:from-background/40 dark:via-background/15'
-          : 'bg-transparent border-transparent',
-    ]"
+    class="transition-all duration-200 top-0 sticky z-10 border-b"
+    :class="isScrolled ? 'bg-background/25 border-border/20 backdrop-blur-xl' : 'bg-transparent border-transparent'"
   >
     <div class="px-4 flex-between h-14 max-w-[1280px] mx-auto">
       <RouterLink to="/" class="flex min-w-0 items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="返回首页">
