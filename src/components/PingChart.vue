@@ -708,8 +708,7 @@ onBeforeUnmount(() => fetchRequestId++)
           </TabsTrigger>
         </TabsList>
       </div>
-      <div class="md:flex-1" />
-      <div class="flex gap-2 items-center">
+      <div class="flex shrink-0 gap-2 items-center">
         <Button
           variant="ghost" size="xs" class="h-7 rounded-sm border-none bg-background/60 hover:bg-background"
           :class="[tasks.length > 0 && selectedTasks.length === tasks.length && 'bg-background !text-emerald-600 dark:!text-emerald-400']"

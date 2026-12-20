@@ -47,7 +47,7 @@ export function useChartTheme(options: { alwaysBlurTooltip?: boolean, lightBorde
 
   const baseTooltipConfig = computed(() => ({
     trigger: 'axis' as const,
-    confine: false,
+    confine: true,
     backgroundColor: chartThemeColors.value.tooltipBg,
     borderColor: 'transparent',
     borderWidth: 0,
